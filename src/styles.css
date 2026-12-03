@@ -1,0 +1,62 @@
+@import "tailwindcss";
+@source "./template.html";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --palette-near-black: #111;
+  --palette-warm-white: #fdfdfc;
+  --palette-black-rgb: 0 0 0;
+  --palette-white-rgb: 255 255 255;
+  --palette-soft-yellow: #fef991;
+  --palette-red: #b42318;
+  --palette-soft-red: #ff8a7a;
+
+  --background: var(--palette-warm-white);
+  --foreground: var(--palette-near-black);
+  --muted-foreground: color-mix(in srgb, rgb(var(--palette-black-rgb)) 65%, var(--background));
+  --faint: color-mix(in srgb, rgb(var(--palette-black-rgb)) 56%, var(--background));
+  --error: var(--palette-red);
+  --muted: rgb(var(--palette-black-rgb) / 4%);
+  --interactive-hover: rgb(var(--palette-black-rgb) / 6%);
+  --interactive-pressed: rgb(var(--palette-black-rgb) / 10%);
+  --border: rgb(var(--palette-black-rgb) / 7%);
+  --rule: var(--border);
+  --input: rgb(var(--palette-black-rgb) / 42%);
+  --ring: var(--foreground);
+  --underline: var(--faint);
+  --selection-background: var(--palette-soft-yellow);
+  --selection-foreground: var(--palette-near-black);
+}
+
+.dark {
+  --background: var(--palette-near-black);
+  --foreground: var(--palette-warm-white);
+  --muted-foreground: color-mix(in srgb, rgb(var(--palette-white-rgb)) 65%, var(--background));
+  --faint: color-mix(in srgb, rgb(var(--palette-white-rgb)) 53%, var(--background));
+  --error: var(--palette-soft-red);
+  --muted: rgb(var(--palette-white-rgb) / 6%);
+  --interactive-hover: rgb(var(--palette-white-rgb) / 8%);
+  --interactive-pressed: rgb(var(--palette-white-rgb) / 10%);
+  --border: rgb(var(--palette-white-rgb) / 10%);
+  --input: rgb(var(--palette-white-rgb) / 34%);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-error: var(--error);
+  --color-muted: var(--muted);
+  --color-border: var(--border);
+  --color-rule: var(--rule);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-underline: var(--underline);
+}
+
+::selection {
+  background: var(--selection-background);
+  color: var(--selection-foreground);
+}

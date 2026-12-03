@@ -1,0 +1,34 @@
+{
+  "name": "ls-skills",
+  "version": "0.1.0",
+  "description": "List the global AI agent skills installed on your system",
+  "type": "module",
+  "bin": {
+    "ls-skills": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tailwindcss -i src/styles.css -o dist/styles.css --minify && tsc && cp src/template.html dist/",
+    "dev": "npm run build && node dist/index.js",
+    "prepublishOnly": "npm run build"
+  },
+  "keywords": [
+    "skills",
+    "claude",
+    "codex",
+    "agents",
+    "cli"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "@types/node": "^26.6.11",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2"
+  }
+}
