@@ -66,7 +66,9 @@ for (const g of groups) g.skills.sort((a, b) => a.name.localeCompare(b.name));
 const total = groups.reduce((n, g) => n + g.skills.length, 0);
 console.log(`${total} skills found`);
 
-const css = fs.readFileSync(path.join(here, 'styles.css'), 'utf8');
+const css = fs
+  .readFileSync(path.join(here, 'styles.css'), 'utf8')
+  .replace(/url\(["']?fonts\/([^"')]+)["']?\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(here, 'fonts', f)).toString('base64')})`);
 const html = fs
   .readFileSync(path.join(here, 'template.html'), 'utf8')
   .replace('/*__CSS__*/', () => css)

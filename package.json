@@ -13,7 +13,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "build": "tailwindcss -i src/styles.css -o dist/styles.css --minify && tsc && cp src/template.html dist/",
+    "build": "tailwindcss -i src/styles.css -o dist/styles.css --minify && tsc && cp -R src/template.html src/fonts dist/",
     "dev": "npm run build && node dist/index.js",
     "prepublishOnly": "npm run build"
   },
