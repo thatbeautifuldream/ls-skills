@@ -22,8 +22,8 @@
   --interactive-pressed: rgb(var(--palette-black-rgb) / 10%);
   --border: rgb(var(--palette-black-rgb) / 7%);
   --rule: var(--border);
-  --input: rgb(var(--palette-black-rgb) / 42%);
-  --ring: var(--foreground);
+  --input: rgb(var(--palette-black-rgb) / 16%);
+  --ring: var(--faint);
   --underline: var(--faint);
   --selection-background: var(--palette-soft-yellow);
   --selection-foreground: var(--palette-near-black);
@@ -40,7 +40,7 @@
   --interactive-hover: rgb(var(--palette-white-rgb) / 8%);
   --interactive-pressed: rgb(var(--palette-white-rgb) / 10%);
   --border: rgb(var(--palette-white-rgb) / 10%);
-  --input: rgb(var(--palette-white-rgb) / 34%);
+  --input: rgb(var(--palette-white-rgb) / 18%);
   --scrollbar: rgb(var(--palette-white-rgb) / 20%);
 }
 

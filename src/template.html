@@ -6,9 +6,23 @@
     <title>Skills</title>
     <script>
       const dark = matchMedia('(prefers-color-scheme: dark)');
-      const applyTheme = () => document.documentElement.classList.toggle('dark', dark.matches);
+      const savedTheme = () => {
+        try {
+          return localStorage.getItem('theme');
+        } catch {}
+      };
+      const applyTheme = () => document.documentElement.classList.toggle('dark', (savedTheme() ?? (dark.matches ? 'dark' : 'light')) === 'dark');
       applyTheme();
       dark.addEventListener('change', applyTheme);
+      addEventListener('keydown', (e) => {
+        if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'd') return;
+        e.preventDefault();
+        const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
+        try {
+          localStorage.setItem('theme', next);
+        } catch {}
+        document.documentElement.classList.toggle('dark', next === 'dark');
+      });
     </script>
     <style>/*__CSS__*/</style>
   </head>
@@ -43,7 +57,7 @@
 
         <div class="min-h-0 w-full overflow-y-auto md:w-80 md:shrink-0 md:border-r md:border-rule xl:w-96">
           <p id="list-meta" class="px-4 pt-3 pb-1 text-faint tabular-nums"></p>
-          <ul id="list" role="list" class="flex flex-col p-2"></ul>
+          <ul id="list" role="list" class="flex flex-col gap-1 p-2"></ul>
           <p id="empty" class="px-4 pb-4 text-muted-foreground" hidden></p>
         </div>
 
