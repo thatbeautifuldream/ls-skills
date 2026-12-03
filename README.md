@@ -56,6 +56,15 @@ npm login
 npm publish
 ```
 
+Use this for the first release. After that, GitHub Actions publishes new versions, so you never handle an npm token:
+
+```sh
+npm version patch -m "chore: release %s"
+git push --follow-tags
+```
+
+Pushing the `v*` tag runs [`.github/workflows/publish.yml`](.github/workflows/publish.yml). It authenticates to npm with trusted publishing (OIDC) and publishes with provenance. To set it up once, open the package's settings on npmjs.com, add a trusted publisher, and enter `thatbeautifuldream`, `ls-skills`, and `publish.yml`.
+
 `prepublishOnly` runs the build, so `dist/` is always fresh. To check the package contents first, run `npm pack --dry-run`. It should list `dist/index.js`, `dist/template.html`, `dist/styles.css`, and `dist/fonts/`.
 
 ## Fonts

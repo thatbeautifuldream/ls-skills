@@ -1,0 +1,43 @@
+---
+name: make-release
+description: Release a new version of ls-skills to npm by bumping the version, tagging, and pushing so the publish workflow runs. Use when asked to release, publish, ship, or bump the version of this package.
+---
+
+# Make release
+
+Releases go through `.github/workflows/publish.yml`. Pushing a `v*` tag publishes to npm with trusted publishing (OIDC) and provenance. Never run `npm publish` locally and never ask for an npm token.
+
+## 1. Check the state
+
+Stop and report if any check fails.
+
+- The current branch is `main` and `git status --short` is empty.
+- `main` matches `origin/main`: run `git fetch origin`, then `git status -sb` must not show ahead or behind.
+- `npm run build` succeeds.
+- `npm pack --dry-run` lists only `LICENSE`, `README.md`, `package.json`, and files under `dist/`, including `dist/fonts/` with both license files.
+- `npm view ls-skills version` shows the latest published version. It should match `version` in `package.json`. If the package is not on npm yet, tell the user that the first release needs `npm login && npm publish` from their terminal, plus a trusted publisher on npmjs.com (`thatbeautifuldream`, `ls-skills`, `publish.yml`). Then stop.
+
+## 2. Choose the bump
+
+Use the bump the user asked for. Otherwise use `patch`. List the commits since the last tag with `git log --oneline $(git describe --tags --abbrev=0)..HEAD`. If they include a `feat:` commit, suggest `minor`, and confirm before continuing.
+
+## 3. Tag and push
+
+```sh
+npm version <patch|minor|major> -m "chore: release %s"
+git push --follow-tags
+```
+
+`npm version` updates `package.json` and `package-lock.json`, commits with a lowercase message such as `chore: release 0.0.2`, and creates the matching `v` tag. Don't add a co-author or attribution trailer to the commit.
+
+If the push is rejected over SSH, push over HTTPS with the GitHub CLI's credentials:
+
+```sh
+git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --follow-tags
+```
+
+## 4. Confirm the publish
+
+- Find the run with `gh run list --workflow publish.yml --limit 1`. Report its URL and result.
+- If it fails, read `gh run view <id> --log-failed`. Report the cause. Don't retag or force-push. A version that already reached npm can't be published again, so fix forward with a new bump.
+- When it succeeds, `npm view ls-skills version` returns the new version. Report the version, the tag, and the npm page: https://www.npmjs.com/package/ls-skills
