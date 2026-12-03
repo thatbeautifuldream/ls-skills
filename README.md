@@ -9,8 +9,8 @@ npx ls-skills
 It scans your skill folders, builds a single HTML file in your temp directory, and opens it in your default browser. Nothing is uploaded and nothing leaves your machine.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/thatbeautifuldream/ls-skills/main/.github/screenshot-dark.png" />
-  <img alt="The ls-skills page: folders in a sidebar, a searchable list of skills, and the selected skill's SKILL.md rendered in a reader pane" src="https://raw.githubusercontent.com/thatbeautifuldream/ls-skills/main/.github/screenshot-light.png" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/a70b3c94-d1e5-4c08-82ee-be4127158796" />
+  <img alt="The ls-skills page: folders in a sidebar, a searchable list of skills, and the selected skill's SKILL.md rendered in a reader pane" src="https://github.com/user-attachments/assets/91e316d6-c46b-49ba-aef2-eb0d77e797d7" />
 </picture>
 
 ## What it shows
