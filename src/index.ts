@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 
 type Skill = { name: string; description: string };
-type Group = { dir: string; skills: Skill[] };
+type Group = { dir: string; skills: Skill[]; linkedFrom: Record<string, number> };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const home = os.homedir();
@@ -15,29 +15,39 @@ const dirs = ['.claude/skills', '.agents/skills', '.codex/skills'].map((d) => pa
 function frontmatter(file: string): Record<string, string> {
   const m = fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/);
   const out: Record<string, string> = {};
-  for (const line of m?.[1].split(/\r?\n/) ?? []) {
-    const kv = line.match(/^(\w+):\s*(.*)$/);
-    if (kv) out[kv[1]] = kv[2].replace(/^["']|["']$/g, '');
+  const lines = m?.[1].split(/\r?\n/) ?? [];
+  for (let i = 0; i < lines.length; i++) {
+    const kv = lines[i].match(/^(\w+):\s*(.*)$/);
+    if (!kv) continue;
+    const parts = [kv[2].replace(/^[>|][-+]?$/, '')];
+    while (i + 1 < lines.length && /^(\s|$)/.test(lines[i + 1])) parts.push(lines[++i].trim());
+    out[kv[1]] = parts.join(' ').trim().replace(/^["']|["']$/g, '');
   }
   return out;
 }
 
-const groups: Group[] = dirs
-  .filter((dir) => fs.existsSync(dir))
-  .map((dir) => ({
-    dir: dir.replace(home, '~'),
-    skills: fs
-      .readdirSync(dir)
-      .filter((n) => !n.startsWith('.'))
-      .map((n) => path.join(dir, n, 'SKILL.md'))
-      .filter((f) => fs.existsSync(f))
-      .map((f) => {
-        const fm = frontmatter(f);
-        return { name: fm.name || path.basename(path.dirname(f)), description: fm.description ?? '' };
-      })
-      .sort((a, b) => a.name.localeCompare(b.name)),
-  }))
-  .filter((g) => g.skills.length);
+const tilde = (p: string) => p.replace(home, '~');
+const realDirs = new Map(dirs.filter((d) => fs.existsSync(d)).map((d) => [fs.realpathSync(d), d]));
+const byDir = new Map<string, Group>([...realDirs.values()].map((d) => [d, { dir: tilde(d), skills: [], linkedFrom: {} }]));
+const seen = new Set<string>();
+
+// Symlinked skills are listed once, under the scanned folder that holds the real files.
+for (const dir of realDirs.values()) {
+  for (const n of fs.readdirSync(dir).filter((n) => !n.startsWith('.'))) {
+    const f = path.join(dir, n, 'SKILL.md');
+    if (!fs.existsSync(f)) continue;
+    const real = fs.realpathSync(path.join(dir, n));
+    const owner = byDir.get(realDirs.get(path.dirname(real)) ?? dir)!;
+    if (owner !== byDir.get(dir)) owner.linkedFrom[tilde(dir)] = (owner.linkedFrom[tilde(dir)] ?? 0) + 1;
+    if (seen.has(real)) continue;
+    seen.add(real);
+    const fm = frontmatter(f);
+    owner.skills.push({ name: fm.name || n, description: fm.description ?? '' });
+  }
+}
+
+const groups = [...byDir.values()].filter((g) => g.skills.length);
+for (const g of groups) g.skills.sort((a, b) => a.name.localeCompare(b.name));
 
 const total = groups.reduce((n, g) => n + g.skills.length, 0);
 console.log(`${total} skills found`);

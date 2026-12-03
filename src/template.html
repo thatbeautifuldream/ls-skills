@@ -1,16 +1,149 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="scheme-light dark:scheme-dark">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Skills</title>
+    <script>
+      const dark = matchMedia('(prefers-color-scheme: dark)');
+      const applyTheme = () => document.documentElement.classList.toggle('dark', dark.matches);
+      applyTheme();
+      dark.addEventListener('change', applyTheme);
+    </script>
     <style>/*__CSS__*/</style>
   </head>
-  <body class="bg-background text-foreground font-sans antialiased">
-    <main id="app" class="mx-auto max-w-[582px] px-6 pt-8 pb-20 sm:px-4 sm:pt-20"></main>
+  <body class="bg-background font-sans text-base/6 font-[460] tracking-[-0.09px] text-foreground antialiased sm:text-sm/5">
+    <main class="isolate mx-auto flex max-w-[582px] flex-col gap-10 px-6 pt-8 pb-20 sm:px-4 sm:pt-20">
+      <header class="flex flex-col gap-6">
+        <div>
+          <h1 class="font-medium text-balance">Skills</h1>
+          <p id="summary" class="text-muted-foreground tabular-nums"></p>
+        </div>
+        <div class="relative">
+          <label for="q" class="sr-only">Filter skills</label>
+          <svg viewBox="0 0 24 24" aria-hidden="true" class="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 fill-faint sm:size-4">
+            <path d="M18.031 16.617 22.314 20.9 20.9 22.314l-4.283-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617Zm-2.006-.742A6.98 6.98 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.98 6.98 0 0 0 4.875-1.975l.15-.15Z" />
+          </svg>
+          <input
+            id="q"
+            name="q"
+            type="search"
+            placeholder="Filter by name or description"
+            autocomplete="off"
+            spellcheck="false"
+            class="w-full rounded-lg border border-input bg-background py-2 pr-3 pl-10 text-base/6 placeholder:text-faint focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ring sm:py-1.5 sm:pl-9 sm:text-sm/5"
+          />
+        </div>
+      </header>
+
+      <div id="groups" class="flex flex-col gap-6"></div>
+      <p id="empty" class="text-muted-foreground" hidden></p>
+    </main>
+
+    <template id="group">
+      <section class="flex flex-col gap-4 border-t border-rule pt-6 first:border-t-0 first:pt-0">
+        <div>
+          <div class="flex items-baseline justify-between gap-4">
+            <h2 data-dir class="min-w-0 font-mono font-medium break-all"></h2>
+            <p data-count class="shrink-0 text-faint tabular-nums"></p>
+          </div>
+          <p data-linked class="text-faint tabular-nums"></p>
+        </div>
+        <ul role="list" class="flex flex-col gap-4"></ul>
+      </section>
+    </template>
+
+    <template id="row">
+      <li class="flex items-start gap-3">
+        <div class="min-w-0 flex-1">
+          <p data-name class="font-medium break-words"></p>
+          <p data-description class="text-pretty text-muted-foreground"></p>
+        </div>
+        <div class="relative -my-1 shrink-0 sm:-my-1.5">
+          <span data-status role="status" class="absolute top-1/2 right-full -translate-y-1/2 bg-background pr-1 pl-2 whitespace-nowrap text-faint empty:hidden data-error:text-error"></span>
+          <button
+            type="button"
+            class="relative grid size-8 place-items-center rounded-md fill-faint hover:bg-(--interactive-hover) hover:fill-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed)"
+          >
+            <span class="absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden" aria-hidden="true"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="size-5 shrink-0 sm:size-4">
+              <path d="M7 6V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3v3c0 .552-.45 1-1.007 1H4.007A1.001 1.001 0 0 1 3 20.999L3.003 7c0-.552.45-1 1.006-1H7ZM5.002 8 5 20h10V8H5.002ZM9 6h8v10h2V4H9v2Z" />
+            </svg>
+          </button>
+        </div>
+      </li>
+    </template>
+
     <script>
       const groups = "__DATA__";
-      document.getElementById('app').textContent = groups.reduce((n, g) => n + g.skills.length, 0) + ' skills';
+      const $ = (id) => document.getElementById(id);
+      const total = groups.reduce((n, g) => n + g.skills.length, 0);
+      const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+
+      const rendered = groups.map((g) => {
+        const section = $('group').content.firstElementChild.cloneNode(true);
+        section.querySelector('[data-dir]').textContent = g.dir;
+        const linked = Object.entries(g.linkedFrom);
+        const linkedEl = section.querySelector('[data-linked]');
+        if (linked.length) linkedEl.textContent = linked.map(([dir, n]) => `${n.toLocaleString()} linked from ${dir}`).join(' · ');
+        else linkedEl.remove();
+
+        const list = section.querySelector('ul');
+        const rows = g.skills.map((s) => {
+          const li = $('row').content.firstElementChild.cloneNode(true);
+          li.querySelector('[data-name]').textContent = s.name;
+          const desc = li.querySelector('[data-description]');
+          if (s.description) desc.textContent = s.description;
+          else desc.remove();
+          li.querySelector('button').setAttribute('aria-label', `Copy ${s.name}`);
+          list.append(li);
+          return { li, text: `${s.name} ${s.description}`.toLowerCase() };
+        });
+        $('groups').append(section);
+        return { section, count: section.querySelector('[data-count]'), rows, size: g.skills.length };
+      });
+
+      function filter() {
+        const q = $('q').value.trim().toLowerCase();
+        let shown = 0;
+        for (const g of rendered) {
+          let n = 0;
+          for (const r of g.rows) {
+            const match = r.text.includes(q);
+            r.li.hidden = !match;
+            n += match;
+          }
+          g.section.hidden = !n;
+          g.count.textContent = q ? `${n.toLocaleString()} of ${g.size.toLocaleString()}` : g.size.toLocaleString();
+          shown += n;
+        }
+        $('summary').textContent = q
+          ? `${shown.toLocaleString()} of ${plural(total, 'skill')}`
+          : `${plural(total, 'skill')} in ${plural(groups.length, 'folder')}`;
+        $('empty').hidden = !!shown;
+        $('empty').textContent = `No skills match “${$('q').value.trim()}”.`;
+      }
+
+      $('q').addEventListener('input', filter);
+      filter();
+
+      const timers = new WeakMap();
+      $('groups').addEventListener('click', async (e) => {
+        const button = e.target.closest('button');
+        if (!button) return;
+        const li = button.closest('li');
+        const status = li.querySelector('[data-status]');
+        try {
+          await navigator.clipboard.writeText(li.querySelector('[data-name]').textContent);
+          status.textContent = 'Copied';
+          delete status.dataset.error;
+        } catch {
+          status.textContent = 'Couldn’t copy';
+          status.dataset.error = '';
+        }
+        clearTimeout(timers.get(status));
+        timers.set(status, setTimeout(() => (status.textContent = ''), 1500));
+      });
     </script>
   </body>
 </html>
