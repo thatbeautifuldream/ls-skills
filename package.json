@@ -1,6 +1,6 @@
 {
   "name": "ls-skills",
-  "version": "0.1.0",
+  "version": "0.0.1",
   "description": "List the global AI agent skills installed on your system",
   "type": "module",
   "bin": {
@@ -10,7 +10,7 @@
     "dist"
   ],
   "engines": {
-    "node": ">=18"
+    "node": ">=18.17"
   },
   "scripts": {
     "build": "tailwindcss -i src/styles.css -o dist/styles.css --minify && tsc && cp -R src/template.html src/fonts dist/",
