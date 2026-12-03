@@ -60,3 +60,123 @@
   background: var(--selection-background);
   color: var(--selection-foreground);
 }
+
+@layer components {
+  .prose {
+    font-size: var(--text-base);
+    line-height: --spacing(7);
+    color: var(--color-foreground);
+
+    @variant sm {
+      font-size: var(--text-sm);
+      line-height: --spacing(6);
+    }
+
+    & > * + *,
+    & li > * + * {
+      margin-top: --spacing(4);
+    }
+    & :where(h1, h2, h3, h4, h5, h6) {
+      font-weight: 560;
+      text-wrap: balance;
+    }
+    & > :where(h1, h2, h3, h4, h5, h6):not(:first-child) {
+      margin-top: --spacing(8);
+    }
+    & > :where(h1, h2, h3, h4, h5, h6) + * {
+      margin-top: --spacing(2);
+    }
+    & p {
+      text-wrap: pretty;
+    }
+    & a {
+      text-decoration-line: underline;
+      text-decoration-color: var(--color-underline);
+      text-underline-offset: 2px;
+      overflow-wrap: anywhere;
+
+      @variant hover {
+        text-decoration-color: currentColor;
+      }
+    }
+    & a:focus-visible {
+      outline: 2px solid var(--color-ring);
+      outline-offset: 2px;
+      border-radius: var(--radius-xs);
+    }
+    & strong {
+      font-weight: 560;
+    }
+    & :where(ul, ol) {
+      padding-left: --spacing(5);
+    }
+    & ul {
+      list-style-type: disc;
+    }
+    & ol {
+      list-style-type: decimal;
+    }
+    & li + li {
+      margin-top: --spacing(1);
+    }
+    & li::marker {
+      color: var(--color-faint);
+    }
+    & code {
+      font-family: var(--font-mono);
+      font-size: 0.875em;
+      background-color: var(--color-muted);
+      border-radius: var(--radius-sm);
+      padding: 0.125em 0.3em;
+      overflow-wrap: anywhere;
+    }
+    & pre {
+      overflow-x: auto;
+      background-color: var(--color-muted);
+      border-radius: var(--radius-lg);
+      padding: --spacing(3) --spacing(4);
+      font-size: 0.875em;
+      line-height: 1.6;
+    }
+    & :where(th, td) code {
+      overflow-wrap: normal;
+    }
+    & pre code {
+      font-size: inherit;
+      background: none;
+      padding: 0;
+      overflow-wrap: normal;
+    }
+    & blockquote {
+      border-left: 2px solid var(--color-rule);
+      padding-left: --spacing(4);
+      color: var(--color-muted-foreground);
+    }
+    & hr {
+      border-color: var(--color-rule);
+    }
+    & [data-table] {
+      overflow-x: auto;
+    }
+    & table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    & :where(th, td) {
+      text-align: left;
+      vertical-align: top;
+      padding: --spacing(1.5) --spacing(3);
+      border-bottom: 1px solid var(--color-rule);
+    }
+    & :where(th, td):first-child {
+      padding-left: 0;
+    }
+    & :where(th, td):last-child {
+      padding-right: 0;
+    }
+    & th {
+      font-weight: 500;
+      white-space: nowrap;
+    }
+  }
+}

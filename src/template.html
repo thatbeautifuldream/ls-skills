@@ -12,14 +12,14 @@
     </script>
     <style>/*__CSS__*/</style>
   </head>
-  <body class="bg-background font-sans text-base/6 font-[460] tracking-[-0.09px] text-foreground antialiased sm:text-sm/5">
-    <main class="isolate mx-auto flex max-w-[582px] flex-col gap-10 px-6 pt-8 pb-20 sm:px-4 sm:pt-20">
-      <header class="flex flex-col gap-6">
-        <div>
-          <h1 class="font-medium text-balance">Skills</h1>
-          <p id="summary" class="text-muted-foreground tabular-nums"></p>
+  <body class="overflow-hidden bg-background font-sans text-base/6 font-[460] tracking-[-0.09px] text-foreground antialiased sm:text-sm/5">
+    <div class="isolate flex h-dvh flex-col">
+      <header class="flex shrink-0 flex-col gap-3 border-b border-rule px-4 py-3 sm:flex-row sm:items-center sm:gap-6">
+        <div class="flex min-w-0 flex-1 items-baseline gap-2">
+          <h1 class="font-medium">Skills</h1>
+          <p id="summary" class="truncate text-faint tabular-nums"></p>
         </div>
-        <div class="relative">
+        <div class="relative sm:w-72">
           <label for="q" class="sr-only">Filter skills</label>
           <svg viewBox="0 0 24 24" aria-hidden="true" class="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 fill-faint sm:size-4">
             <path d="M18.031 16.617 22.314 20.9 20.9 22.314l-4.283-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617Zm-2.006-.742A6.98 6.98 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.98 6.98 0 0 0 4.875-1.975l.15-.15Z" />
@@ -36,114 +36,309 @@
         </div>
       </header>
 
-      <div id="groups" class="flex flex-col gap-6"></div>
-      <p id="empty" class="text-muted-foreground" hidden></p>
-    </main>
+      <nav id="tabs" aria-label="Folders" class="flex shrink-0 gap-1 overflow-x-auto [scrollbar-width:none] border-b border-rule px-4 py-2 lg:hidden"></nav>
 
-    <template id="group">
-      <section class="flex flex-col gap-4 border-t border-rule pt-6 first:border-t-0 first:pt-0">
-        <div>
-          <div class="flex items-baseline justify-between gap-4">
-            <h2 data-dir class="min-w-0 font-mono font-medium break-all"></h2>
-            <p data-count class="shrink-0 text-faint tabular-nums"></p>
-          </div>
-          <p data-linked class="text-faint tabular-nums"></p>
+      <div class="flex min-h-0 flex-1">
+        <nav id="sidebar" aria-label="Folders" class="hidden w-64 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-rule p-2 lg:flex"></nav>
+
+        <div class="min-h-0 w-full overflow-y-auto md:w-80 md:shrink-0 md:border-r md:border-rule xl:w-96">
+          <p id="list-meta" class="px-4 pt-3 pb-1 text-faint tabular-nums"></p>
+          <ul id="list" role="list" class="flex flex-col p-2"></ul>
+          <p id="empty" class="px-4 pb-4 text-muted-foreground" hidden></p>
         </div>
-        <ul role="list" class="flex flex-col gap-4"></ul>
-      </section>
+
+        <main id="reader" class="min-w-0 flex-1 overflow-y-auto bg-background max-md:fixed max-md:inset-0 max-md:z-10 max-md:not-data-open:hidden">
+          <div class="sticky top-0 border-b border-rule bg-background px-2 py-2 md:hidden">
+            <a href="#" class="inline-flex items-center gap-1.5 rounded-md py-1.5 pr-3 pl-2 text-muted-foreground hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed)">
+              <svg viewBox="0 0 24 24" aria-hidden="true" class="size-5 shrink-0 fill-current sm:size-4">
+                <path d="m7.828 11 5.364-5.364-1.414-1.414L4 12l7.778 7.778 1.414-1.414L7.828 13H20v-2H7.828Z" />
+              </svg>
+              Skills
+            </a>
+          </div>
+          <p id="placeholder" class="grid h-full place-items-center p-6 text-faint">Select a skill to read its files.</p>
+          <article id="doc" class="mx-auto flex max-w-[72ch] flex-col gap-6 px-6 pt-6 pb-20 sm:px-8 sm:pt-8" hidden>
+            <header class="flex flex-col gap-4">
+              <div>
+                <h2 id="doc-name" class="font-medium text-balance break-words"></h2>
+                <p id="doc-path" class="font-mono text-faint break-all"></p>
+              </div>
+              <div id="file-picker" class="inline-grid max-w-full grid-cols-[1fr_--spacing(8)] self-start">
+                <label for="file" class="sr-only">File</label>
+                <select
+                  id="file"
+                  name="file"
+                  class="col-span-full row-start-1 min-w-0 appearance-none truncate rounded-lg border border-input bg-background py-2 pr-8 pl-3 font-mono text-base/6 focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ring sm:py-1.5 sm:text-sm/5"
+                ></select>
+                <svg viewBox="0 0 8 5" width="8" height="5" fill="none" aria-hidden="true" class="pointer-events-none col-start-2 row-start-1 place-self-center stroke-faint">
+                  <path d="M.5.5 4 4 7.5.5" />
+                </svg>
+              </div>
+            </header>
+            <div id="content" class="prose border-t border-rule pt-6"></div>
+          </article>
+        </main>
+      </div>
+    </div>
+
+    <template id="folder">
+      <button type="button" class="flex shrink-0 items-center justify-between gap-3 rounded-md px-3 py-2 text-muted-foreground not-data-selected:hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) data-selected:bg-(--interactive-pressed) data-selected:text-foreground sm:py-1.5">
+        <span data-label class="min-w-0 truncate"></span>
+        <span data-count class="shrink-0 text-faint tabular-nums"></span>
+      </button>
     </template>
 
     <template id="row">
-      <li class="flex items-start gap-3">
-        <div class="min-w-0 flex-1">
-          <p data-name class="font-medium break-words"></p>
-          <p data-description class="text-pretty text-muted-foreground"></p>
-        </div>
-        <div class="relative -my-1 shrink-0 sm:-my-1.5">
-          <span data-status role="status" class="absolute top-1/2 right-full -translate-y-1/2 bg-background pr-1 pl-2 whitespace-nowrap text-faint empty:hidden data-error:text-error"></span>
-          <button
-            type="button"
-            class="relative grid size-8 place-items-center rounded-md fill-faint hover:bg-(--interactive-hover) hover:fill-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed)"
-          >
-            <span class="absolute top-1/2 left-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden" aria-hidden="true"></span>
-            <svg viewBox="0 0 24 24" aria-hidden="true" class="size-5 shrink-0 sm:size-4">
-              <path d="M7 6V3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-3v3c0 .552-.45 1-1.007 1H4.007A1.001 1.001 0 0 1 3 20.999L3.003 7c0-.552.45-1 1.006-1H7ZM5.002 8 5 20h10V8H5.002ZM9 6h8v10h2V4H9v2Z" />
-            </svg>
-          </button>
-        </div>
+      <li>
+        <a class="flex flex-col rounded-lg px-3 py-2.5 not-data-selected:hover:bg-(--interactive-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) data-selected:bg-(--interactive-pressed) sm:py-2">
+          <span class="flex items-baseline justify-between gap-2">
+            <span data-name class="min-w-0 font-medium break-words"></span>
+            <span data-dir class="shrink-0 font-mono text-faint" hidden></span>
+          </span>
+          <span data-description class="line-clamp-2 text-muted-foreground"></span>
+        </a>
       </li>
     </template>
 
     <script>
       const groups = "__DATA__";
       const $ = (id) => document.getElementById(id);
+      const fmt = (n) => n.toLocaleString();
+      const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
       const total = groups.reduce((n, g) => n + g.skills.length, 0);
-      const plural = (n, word) => `${n.toLocaleString()} ${word}${n === 1 ? '' : 's'}`;
+      const files = groups.reduce((n, g) => n + g.skills.reduce((m, s) => m + s.files.length, 0), 0);
+      const hashFor = (gi, name, file) =>
+        '#' + [gi, name, file === 'SKILL.md' ? null : file].filter((x) => x != null).map(encodeURIComponent).join('/');
 
-      const rendered = groups.map((g) => {
-        const section = $('group').content.firstElementChild.cloneNode(true);
-        section.querySelector('[data-dir]').textContent = g.dir;
-        const linked = Object.entries(g.linkedFrom);
-        const linkedEl = section.querySelector('[data-linked]');
-        if (linked.length) linkedEl.textContent = linked.map(([dir, n]) => `${n.toLocaleString()} linked from ${dir}`).join(' · ');
-        else linkedEl.remove();
+      const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+      const norm = (p) =>
+        p.split('/').reduce((a, s) => (s === '..' && a.length && a.at(-1) !== '..' ? a.slice(0, -1) : s === '.' || !s ? a : [...a, s]), []).join('/');
 
-        const list = section.querySelector('ul');
-        const rows = g.skills.map((s) => {
-          const li = $('row').content.firstElementChild.cloneNode(true);
-          li.querySelector('[data-name]').textContent = s.name;
-          const desc = li.querySelector('[data-description]');
-          if (s.description) desc.textContent = s.description;
-          else desc.remove();
-          li.querySelector('button').setAttribute('aria-label', `Copy ${s.name}`);
-          list.append(li);
-          return { li, text: `${s.name} ${s.description}`.toLowerCase() };
-        });
-        $('groups').append(section);
-        return { section, count: section.querySelector('[data-count]'), rows, size: g.skills.length };
+      // Relative .md links open in this reader; other relative paths point at the file on disk.
+      function resolve(url, ctx) {
+        if (/^(https?:|mailto:)/i.test(url)) return url;
+        if (/^[a-z][\w+.-]*:/i.test(url) || url.startsWith('#')) return null;
+        if (url.startsWith('/')) return 'file://' + encodeURI(url);
+        const rel = norm(ctx.file.slice(0, ctx.file.lastIndexOf('/') + 1) + url.split(/[?#]/)[0]);
+        if (ctx.skill.files.some((f) => f.path === rel)) return hashFor(ctx.gi, ctx.skill.name, rel);
+        return 'file://' + encodeURI(`${ctx.skill.path}/${rel}`);
+      }
+
+      function inline(s, ctx) {
+        const stash = [];
+        const put = (html) => `\u0000${stash.push(html) - 1}\u0000`;
+        s = s
+          .replace(/!?\[([^\]]+)\]\(<?([^)\s>]+)>?(?:\s+"[^"]*")?\)/g, (_, text, url) => {
+            const href = resolve(url, ctx);
+            return put(href ? `<a href="${esc(href)}">${inline(text, ctx)}</a>` : inline(text, ctx));
+          })
+          .replace(/(`+)([^\n]+?)\1/g, (_, __, code) => put(`<code>${esc(code.trim())}</code>`))
+          .replace(/https?:\/\/[^\s<>()\]`]*[^\s<>()\].,;:!?'"`]/g, (url) => put(`<a href="${esc(url)}">${esc(url)}</a>`));
+        s = esc(s)
+          .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*|__(?=\S)([\s\S]*?\S)__/g, (_, a, b) => `<strong>${a ?? b}</strong>`)
+          .replace(/(^|[^\w*])\*(?=\S)([^*\n]*?\S)\*(?![\w*])/g, '$1<em>$2</em>')
+          .replace(/(^|\W)_(?=\S)([^_\n]*?\S)_(?!\w)/g, '$1<em>$2</em>')
+          .replace(/~~(?=\S)(.*?\S)~~/g, '<del>$1</del>');
+        while (/\u0000\d+\u0000/.test(s)) s = s.replace(/\u0000(\d+)\u0000/g, (_, i) => stash[i]);
+        return s;
+      }
+
+      const listRe = /^( {0,3})([-*+]|\d+[.)])\s+(.*)$/;
+      const fenceRe = /^ {0,3}(`{3,}|~{3,})/;
+      const tableSepRe = /^ *\|? *:?-+:? *(\| *:?-+:? *)*\|? *$/;
+      const blank = (l) => !l.trim();
+      const startsBlock = (l) => /^ {0,3}(#{1,6}\s|`{3,}|~{3,}|>|([-*_])( *\2){2,} *$)/.test(l) || listRe.test(l);
+
+      function md(src, ctx) {
+        const lines = src.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+        let html = '';
+        let i = 0;
+        let m;
+        while (i < lines.length) {
+          const line = lines[i];
+          if (blank(line)) {
+            i++;
+          } else if ((m = line.match(fenceRe))) {
+            const code = [];
+            i++;
+            while (i < lines.length && !lines[i].trimStart().startsWith(m[1])) code.push(lines[i++]);
+            i++;
+            html += `<pre><code>${esc(code.join('\n'))}</code></pre>`;
+          } else if ((m = line.match(/^ {0,3}(#{1,6})\s+(.*?)(\s+#+)?\s*$/))) {
+            html += `<h${m[1].length}>${inline(m[2], ctx)}</h${m[1].length}>`;
+            i++;
+          } else if (/^ {0,3}([-*_])( *\1){2,} *$/.test(line)) {
+            html += '<hr>';
+            i++;
+          } else if (/^ {0,3}>/.test(line)) {
+            const quote = [];
+            while (i < lines.length && /^ {0,3}>/.test(lines[i])) quote.push(lines[i++].replace(/^ {0,3}> ?/, ''));
+            html += `<blockquote>${md(quote.join('\n'), ctx)}</blockquote>`;
+          } else if ((m = line.match(listRe))) {
+            const indent = m[1].length;
+            const ordered = /\d/.test(m[2]);
+            const items = [];
+            while (i < lines.length) {
+              const item = lines[i].match(listRe);
+              const body = [item[3]];
+              const contentIndent = item[1].length + item[2].length + 1;
+              i++;
+              while (i < lines.length) {
+                const l = lines[i];
+                if (blank(l)) {
+                  let j = i;
+                  while (j < lines.length && blank(lines[j])) j++;
+                  if (j < lines.length && lines[j].search(/\S/) > indent + 1) {
+                    body.push('');
+                    i++;
+                    continue;
+                  }
+                  break;
+                }
+                const ind = l.search(/\S/);
+                if (ind > indent + 1) body.push(l.slice(Math.min(ind, contentIndent)));
+                else if (listRe.test(l) || startsBlock(l)) break;
+                else body.push(l.trim());
+                i++;
+              }
+              items.push(body.join('\n'));
+              let j = i;
+              while (j < lines.length && blank(lines[j])) j++;
+              const next = j < lines.length && lines[j].match(listRe);
+              if (!next || next[1].length > indent + 1) break;
+              i = j;
+            }
+            const tag = ordered ? 'ol' : 'ul';
+            const start = ordered && parseInt(m[2]) !== 1 ? ` start="${parseInt(m[2])}"` : '';
+            html += `<${tag}${start}>${items.map((b) => `<li>${md(b, ctx).replace(/^<p>([\s\S]*?)<\/p>/, '$1')}</li>`).join('')}</${tag}>`;
+          } else if (line.includes('|') && tableSepRe.test(lines[i + 1] ?? '')) {
+            const cells = (l) => l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map((c) => inline(c.trim().replace(/\\\|/g, '|'), ctx));
+            const head = cells(line);
+            const rows = [];
+            i += 2;
+            while (i < lines.length && lines[i].includes('|') && !blank(lines[i])) rows.push(cells(lines[i++]));
+            html += `<div data-table><table><thead><tr>${head.map((c) => `<th>${c}</th>`).join('')}</tr></thead><tbody>${rows
+              .map((r) => `<tr>${r.map((c) => `<td>${c}</td>`).join('')}</tr>`)
+              .join('')}</tbody></table></div>`;
+          } else {
+            const para = [line.trim()];
+            i++;
+            while (i < lines.length && !blank(lines[i]) && !startsBlock(lines[i]) && !(lines[i].includes('|') && tableSepRe.test(lines[i + 1] ?? '')))
+              para.push(lines[i++].trim());
+            html += `<p>${inline(para.join('\n'), ctx)}</p>`;
+          }
+        }
+        return html;
+      }
+
+      let folder = 'all';
+
+      const folders = [
+        { key: 'all', label: 'All skills', short: 'All', count: total },
+        ...groups.map((g, gi) => ({ key: gi, label: g.dir, short: g.dir, count: g.skills.length, mono: true })),
+      ].map((f) => {
+        const make = (label, extra) => {
+          const b = $('folder').content.firstElementChild.cloneNode(true);
+          b.querySelector('[data-label]').textContent = label;
+          if (f.mono) b.querySelector('[data-label]').classList.add('font-mono');
+          if (extra) b.classList.add(...extra.split(' '));
+          b.addEventListener('click', () => {
+            folder = f.key;
+            filter();
+          });
+          return b;
+        };
+        const side = make(f.label);
+        const tab = make(f.short, 'whitespace-nowrap');
+        $('sidebar').append(side);
+        $('tabs').append(tab);
+        return { ...f, buttons: [side, tab] };
       });
+
+      const names = groups.flatMap((g) => g.skills.map((s) => s.name));
+      const rows = groups.flatMap((g, gi) =>
+        g.skills.map((skill) => {
+          const li = $('row').content.firstElementChild.cloneNode(true);
+          const a = li.querySelector('a');
+          a.href = hashFor(gi, skill.name);
+          a.querySelector('[data-name]').textContent = skill.name;
+          if (names.indexOf(skill.name) !== names.lastIndexOf(skill.name)) {
+            const dir = a.querySelector('[data-dir]');
+            dir.textContent = g.dir.replace(/^~\/\.|\/skills$/g, '');
+            dir.hidden = false;
+          }
+          const desc = a.querySelector('[data-description]');
+          if (skill.description) desc.textContent = skill.description;
+          else desc.remove();
+          return { gi, skill, li, a, text: `${skill.name} ${skill.description}`.toLowerCase() };
+        }),
+      );
+      rows.sort((x, y) => x.skill.name.localeCompare(y.skill.name) || x.gi - y.gi);
+      $('list').append(...rows.map((r) => r.li));
 
       function filter() {
         const q = $('q').value.trim().toLowerCase();
+        const counts = groups.map(() => 0);
         let shown = 0;
-        for (const g of rendered) {
-          let n = 0;
-          for (const r of g.rows) {
-            const match = r.text.includes(q);
-            r.li.hidden = !match;
-            n += match;
-          }
-          g.section.hidden = !n;
-          g.count.textContent = q ? `${n.toLocaleString()} of ${g.size.toLocaleString()}` : g.size.toLocaleString();
-          shown += n;
+        for (const r of rows) {
+          const match = r.text.includes(q);
+          if (match) counts[r.gi]++;
+          r.li.hidden = !(match && (folder === 'all' || folder === r.gi));
+          shown += !r.li.hidden;
         }
-        $('summary').textContent = q
-          ? `${shown.toLocaleString()} of ${plural(total, 'skill')}`
-          : `${plural(total, 'skill')} in ${plural(groups.length, 'folder')}`;
+        for (const f of folders) {
+          const n = f.key === 'all' ? counts.reduce((a, b) => a + b, 0) : counts[f.key];
+          for (const b of f.buttons) {
+            b.querySelector('[data-count]').textContent = fmt(q ? n : f.count);
+            b.toggleAttribute('data-selected', f.key === folder);
+            b.setAttribute('aria-pressed', f.key === folder);
+          }
+        }
+        const size = folder === 'all' ? total : groups[folder].skills.length;
+        const linked = folder === 'all' ? [] : Object.entries(groups[folder].linkedFrom);
+        $('list-meta').textContent = [
+          q ? `${fmt(shown)} of ${plural(size, 'skill')}` : plural(size, 'skill'),
+          ...linked.map(([dir, n]) => `${fmt(n)} linked from ${dir}`),
+        ].join(' · ');
         $('empty').hidden = !!shown;
         $('empty').textContent = `No skills match “${$('q').value.trim()}”.`;
       }
 
-      $('q').addEventListener('input', filter);
-      filter();
-
-      const timers = new WeakMap();
-      $('groups').addEventListener('click', async (e) => {
-        const button = e.target.closest('button');
-        if (!button) return;
-        const li = button.closest('li');
-        const status = li.querySelector('[data-status]');
-        try {
-          await navigator.clipboard.writeText(li.querySelector('[data-name]').textContent);
-          status.textContent = 'Copied';
-          delete status.dataset.error;
-        } catch {
-          status.textContent = 'Couldn’t copy';
-          status.dataset.error = '';
+      function route() {
+        const [gi, name, file = 'SKILL.md'] = location.hash.slice(1).split('/').map(decodeURIComponent);
+        const skill = groups[gi]?.skills.find((s) => s.name === name);
+        const doc = skill?.files.find((f) => f.path === file) ?? skill?.files[0];
+        for (const r of rows) {
+          const selected = r.skill === skill;
+          r.a.toggleAttribute('data-selected', selected);
+          if (selected) r.a.setAttribute('aria-current', 'page');
+          else r.a.removeAttribute('aria-current');
         }
-        clearTimeout(timers.get(status));
-        timers.set(status, setTimeout(() => (status.textContent = ''), 1500));
+        $('reader').toggleAttribute('data-open', !!skill);
+        $('placeholder').hidden = !!skill;
+        $('doc').hidden = !skill;
+        document.title = skill ? `${skill.name} · Skills` : 'Skills';
+        if (!skill) return;
+
+        $('doc-name').textContent = skill.name;
+        $('doc-path').textContent = skill.path;
+        $('file-picker').hidden = skill.files.length < 2;
+        $('file').replaceChildren(...skill.files.map((f) => new Option(f.path, f.path, false, f === doc)));
+        $('content').innerHTML = md(doc.body.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), { gi: +gi, skill, file: doc.path });
+        $('reader').scrollTop = 0;
+        rows.find((r) => r.skill === skill).a.scrollIntoView({ block: 'nearest' });
+      }
+
+      $('q').addEventListener('input', filter);
+      $('file').addEventListener('change', (e) => {
+        const r = rows.find((r) => r.a.hasAttribute('data-selected'));
+        location.hash = hashFor(r.gi, r.skill.name, e.target.value);
       });
+      addEventListener('hashchange', route);
+
+      $('summary').textContent = `${plural(total, 'skill')} · ${plural(files, 'file')} · ${plural(groups.length, 'folder')}`;
+      filter();
+      route();
     </script>
   </body>
 </html>

@@ -5,15 +5,16 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 
-type Skill = { name: string; description: string };
+type File = { path: string; body: string };
+type Skill = { name: string; description: string; path: string; files: File[] };
 type Group = { dir: string; skills: Skill[]; linkedFrom: Record<string, number> };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const home = os.homedir();
 const dirs = ['.claude/skills', '.agents/skills', '.codex/skills'].map((d) => path.join(home, d));
 
-function frontmatter(file: string): Record<string, string> {
-  const m = fs.readFileSync(file, 'utf8').match(/^---\r?\n([\s\S]*?)\r?\n---/);
+function frontmatter(text: string): Record<string, string> {
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
   const out: Record<string, string> = {};
   const lines = m?.[1].split(/\r?\n/) ?? [];
   for (let i = 0; i < lines.length; i++) {
@@ -24,6 +25,13 @@ function frontmatter(file: string): Record<string, string> {
     out[kv[1]] = parts.join(' ').trim().replace(/^["']|["']$/g, '');
   }
   return out;
+}
+
+function markdown(dir: string): File[] {
+  return (fs.readdirSync(dir, { recursive: true }) as string[])
+    .filter((f) => f.endsWith('.md') && f !== 'SKILL.md' && !f.split(path.sep).some((s) => s.startsWith('.') || s === 'node_modules'))
+    .sort()
+    .map((f) => ({ path: f.split(path.sep).join('/'), body: fs.readFileSync(path.join(dir, f), 'utf8') }));
 }
 
 const tilde = (p: string) => p.replace(home, '~');
@@ -41,8 +49,14 @@ for (const dir of realDirs.values()) {
     if (owner !== byDir.get(dir)) owner.linkedFrom[tilde(dir)] = (owner.linkedFrom[tilde(dir)] ?? 0) + 1;
     if (seen.has(real)) continue;
     seen.add(real);
-    const fm = frontmatter(f);
-    owner.skills.push({ name: fm.name || n, description: fm.description ?? '' });
+    const text = fs.readFileSync(f, 'utf8');
+    const fm = frontmatter(text);
+    owner.skills.push({
+      name: fm.name || n,
+      description: fm.description ?? '',
+      path: real,
+      files: [{ path: 'SKILL.md', body: text }, ...markdown(real)],
+    });
   }
 }
 
@@ -55,8 +69,8 @@ console.log(`${total} skills found`);
 const css = fs.readFileSync(path.join(here, 'styles.css'), 'utf8');
 const html = fs
   .readFileSync(path.join(here, 'template.html'), 'utf8')
-  .replace('/*__CSS__*/', css)
-  .replace('"__DATA__"', JSON.stringify(groups).replace(/</g, '\\u003c'));
+  .replace('/*__CSS__*/', () => css)
+  .replace('"__DATA__"', () => JSON.stringify(groups).replace(/</g, '\\u003c'));
 
 const out = path.join(os.tmpdir(), 'ls-skills.html');
 fs.writeFileSync(out, html);
