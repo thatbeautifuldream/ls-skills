@@ -18,6 +18,7 @@ It scans your skill folders, builds a single HTML file in your temp directory, a
 - Every skill in `~/.claude/skills`, `~/.agents/skills`, and `~/.codex/skills`, with the `name` and `description` from its `SKILL.md` frontmatter.
 - Each skill's markdown files, rendered as HTML: `SKILL.md` plus any other `.md` files in the skill folder, such as `references/`.
 - An estimate of the context each skill costs: the name and description that are always loaded, the `SKILL.md` body that loads when the skill is used, and each other file, which loads only when it is read. Estimates assume about 3.5 characters per token.
+- How much of Claude Code's skill listing your skills use. The listing gets 1% of the context window in characters, and past that Claude Code drops descriptions. Skills with `disable-model-invocation: true` are marked manual and left out, since their description never loads.
 - Skills that are symlinks into another scanned folder appear once, under the folder that holds the real files. The folder shows how many entries link to it.
 
 ## Using the page

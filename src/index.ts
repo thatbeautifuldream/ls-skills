@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 
 type File = { path: string; body: string };
-type Skill = { name: string; description: string; path: string; files: File[] };
+type Skill = { name: string; description: string; whenToUse: string; manual: boolean; path: string; dirs: string[]; files: File[] };
 type Group = { dir: string; skills: Skill[]; linkedFrom: Record<string, number> };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -18,7 +18,7 @@ function frontmatter(text: string): Record<string, string> {
   const out: Record<string, string> = {};
   const lines = m?.[1].split(/\r?\n/) ?? [];
   for (let i = 0; i < lines.length; i++) {
-    const kv = lines[i].match(/^(\w+):\s*(.*)$/);
+    const kv = lines[i].match(/^([\w-]+):\s*(.*)$/);
     if (!kv) continue;
     const parts = [kv[2].replace(/^[>|][-+]?$/, '')];
     while (i + 1 < lines.length && /^(\s|$)/.test(lines[i + 1])) parts.push(lines[++i].trim());
@@ -37,7 +37,7 @@ function markdown(dir: string): File[] {
 const tilde = (p: string) => p.replace(home, '~');
 const realDirs = new Map(dirs.filter((d) => fs.existsSync(d)).map((d) => [fs.realpathSync(d), d]));
 const byDir = new Map<string, Group>([...realDirs.values()].map((d) => [d, { dir: tilde(d), skills: [], linkedFrom: {} }]));
-const seen = new Set<string>();
+const seen = new Map<string, Skill>();
 
 // Symlinked skills are listed once, under the scanned folder that holds the real files.
 for (const dir of realDirs.values()) {
@@ -47,16 +47,23 @@ for (const dir of realDirs.values()) {
     const real = fs.realpathSync(path.join(dir, n));
     const owner = byDir.get(realDirs.get(path.dirname(real)) ?? dir)!;
     if (owner !== byDir.get(dir)) owner.linkedFrom[tilde(dir)] = (owner.linkedFrom[tilde(dir)] ?? 0) + 1;
-    if (seen.has(real)) continue;
-    seen.add(real);
+    if (seen.has(real)) {
+      seen.get(real)!.dirs.push(tilde(dir));
+      continue;
+    }
     const text = fs.readFileSync(f, 'utf8');
     const fm = frontmatter(text);
-    owner.skills.push({
+    const skill: Skill = {
       name: fm.name || n,
       description: fm.description ?? '',
+      whenToUse: fm.when_to_use ?? '',
+      manual: /^(true|yes|on|1)$/i.test(fm['disable-model-invocation'] ?? ''),
       path: real,
+      dirs: [tilde(dir)],
       files: [{ path: 'SKILL.md', body: text }, ...markdown(real)],
-    });
+    };
+    seen.set(real, skill);
+    owner.skills.push(skill);
   }
 }
 

@@ -53,9 +53,13 @@
       <nav id="tabs" aria-label="Folders" class="flex shrink-0 gap-1 overflow-x-auto [scrollbar-width:none] border-b border-rule px-4 py-2 lg:hidden"></nav>
 
       <div class="flex min-h-0 flex-1">
-        <nav id="sidebar" aria-label="Folders" class="hidden w-64 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-rule p-2 lg:flex"></nav>
+        <aside class="flex w-64 shrink-0 flex-col justify-between overflow-y-auto border-r border-rule max-lg:hidden">
+          <nav id="sidebar" aria-label="Folders" class="flex flex-col gap-0.5 p-2"></nav>
+          <div data-budget-host class="border-t border-rule p-4"></div>
+        </aside>
 
         <div class="min-h-0 w-full overflow-y-auto md:w-80 md:shrink-0 md:border-r md:border-rule xl:w-96">
+          <div data-budget-host class="border-b border-rule px-4 py-3 lg:hidden [&_[data-note]]:hidden"></div>
           <p id="list-meta" class="px-4 pt-3 pb-1 text-faint tabular-nums"></p>
           <ul id="list" role="list" class="flex flex-col gap-1 p-2"></ul>
           <p id="empty" class="px-4 pb-4 text-muted-foreground" hidden></p>
@@ -123,12 +127,33 @@
             <span data-name class="min-w-0 font-medium break-words"></span>
             <span class="flex shrink-0 items-center gap-2 self-start">
               <span data-dir class="font-mono text-faint" hidden></span>
+              <span data-manual class="text-faint" hidden>Manual</span>
               <span data-tokens></span>
             </span>
           </span>
           <span data-description class="line-clamp-2 text-muted-foreground"></span>
         </a>
       </li>
+    </template>
+
+    <template id="budget">
+      <section class="flex flex-col gap-3">
+        <div class="flex items-center justify-between gap-3">
+          <h2 class="font-medium">Listing budget</h2>
+          <div role="group" aria-label="Context window" class="flex rounded-full bg-background p-0.5 inset-ring inset-ring-border">
+            <button type="button" data-context="200000" class="rounded-full px-2.5 py-0.5 text-muted-foreground tabular-nums not-aria-pressed:hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-(--interactive-pressed) aria-pressed:text-foreground">200K</button>
+            <button type="button" data-context="1000000" class="rounded-full px-2.5 py-0.5 text-muted-foreground tabular-nums not-aria-pressed:hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-(--interactive-pressed) aria-pressed:text-foreground">1M</button>
+          </div>
+        </div>
+        <div class="flex flex-col gap-2">
+          <div data-meter role="meter" aria-valuemin="0" class="h-1.5 overflow-hidden rounded-full bg-muted">
+            <div data-fill class="h-full w-(--fill) rounded-full bg-foreground data-over:bg-error"></div>
+          </div>
+          <p class="tabular-nums"><span data-used class="text-foreground data-over:text-error"></span> <span class="text-muted-foreground" data-of></span></p>
+        </div>
+        <p data-status class="text-muted-foreground text-pretty"></p>
+        <p data-note class="text-faint text-pretty"></p>
+      </section>
     </template>
 
     <template id="badge">
@@ -162,8 +187,10 @@
         b.toggleAttribute('data-heavy', t >= 5000);
         return b;
       };
+      const LISTING_CAP = 1536;
+      const listingText = (skill) => `${skill.description} ${skill.whenToUse}`.trim();
       const cost = (skill) => ({
-        listing: `${skill.name}: ${skill.description}`,
+        listing: skill.manual ? '' : `${skill.name}: ${listingText(skill).slice(0, LISTING_CAP)}`,
         body: strip(skill.files[0].body),
         all: strip(skill.files[0].body) + skill.files.slice(1).map((f) => f.body).join(''),
       });
@@ -329,6 +356,7 @@
             dir.textContent = g.dir.replace(/^~\/\.|\/skills$/g, '');
             dir.hidden = false;
           }
+          a.querySelector('[data-manual]').hidden = !skill.manual;
           a.querySelector('[data-tokens]').replaceWith(badge(cost(skill).body, 'Approximate tokens SKILL.md adds to context when the skill is used'));
           const desc = a.querySelector('[data-description]');
           if (skill.description) desc.textContent = skill.description;
@@ -389,7 +417,12 @@
         $('file').replaceChildren(...skill.files.map((f, i) => new Option(`${f.path} · ${approx(i ? f.body : strip(f.body))}`, f.path, false, f === doc)));
         const c = cost(skill);
         const ctx = $('doc-context');
-        ctx.querySelector('[data-listing]').replaceChildren(badge(c.listing, 'Approximate tokens in context every session'), 'Name and description');
+        const cut = listingText(skill).length > LISTING_CAP;
+        ctx.querySelector('[data-listing]').replaceChildren(
+          ...(skill.manual
+            ? ['None, manual only']
+            : [badge(c.listing, 'Approximate tokens in context every session'), cut ? `Description cut to ${fmt(LISTING_CAP)} characters` : 'Name and description']),
+        );
         ctx.querySelector('[data-body]').replaceChildren(badge(c.body, 'Approximate tokens added when the skill is used'), 'SKILL.md');
         ctx.querySelector('[data-all-wrap]').hidden = skill.files.length < 2;
         ctx.querySelector('[data-all]').replaceChildren(badge(c.all, 'Approximate tokens if every file is read'), plural(skill.files.length, 'file'));
@@ -405,8 +438,55 @@
       });
       addEventListener('hashchange', route);
 
-      const listing = groups.reduce((n, g) => n + g.skills.reduce((m, s) => m + tokens(cost(s).listing), 0), 0);
-      $('summary').textContent = `${plural(total, 'skill')} · ${plural(files, 'file')} · ${plural(groups.length, 'folder')} · ≈${compact(listing)} tokens always loaded`;
+      $('summary').textContent = `${plural(total, 'skill')} · ${plural(files, 'file')} · ${plural(groups.length, 'folder')}`;
+
+      // Claude Code lists skills reachable from ~/.claude/skills; the listing budget is 1% of the context window, in characters.
+      const claude = groups.flatMap((g) => g.skills).filter((s) => s.dirs.includes('~/.claude/skills'));
+      const listed = claude.filter((s) => !s.manual);
+      const used = listed.reduce((n, s) => n + cost(s).listing.length, 0);
+      const manualCount = claude.length - listed.length;
+      const budgets = [...document.querySelectorAll('[data-budget-host]')].map((host) => {
+        if (!claude.length) return host.remove();
+        const b = $('budget').content.firstElementChild.cloneNode(true);
+        host.append(b);
+        for (const btn of b.querySelectorAll('[data-context]')) btn.addEventListener('click', () => renderBudget(+btn.dataset.context, true));
+        return b;
+      }).filter(Boolean);
+
+      function renderBudget(context, save) {
+        if (save) {
+          try {
+            localStorage.setItem('context', context);
+          } catch {}
+        }
+        const budget = context / 100;
+        const over = used > budget;
+        const fit = over ? Math.floor(budget / (used / listed.length)) : listed.length;
+        for (const b of budgets) {
+          for (const btn of b.querySelectorAll('[data-context]')) btn.setAttribute('aria-pressed', +btn.dataset.context === context);
+          const meter = b.querySelector('[data-meter]');
+          meter.setAttribute('aria-valuemax', budget);
+          meter.setAttribute('aria-valuenow', Math.min(used, budget));
+          meter.setAttribute('aria-valuetext', `${fmt(used)} of ${fmt(budget)} characters`);
+          const fill = b.querySelector('[data-fill]');
+          fill.style.setProperty('--fill', `${Math.min(100, (used / budget) * 100)}%`);
+          fill.toggleAttribute('data-over', over);
+          b.querySelector('[data-used]').textContent = `${compact(used)}`;
+          b.querySelector('[data-used]').toggleAttribute('data-over', over);
+          b.querySelector('[data-of]').textContent = `of ${compact(budget)} characters`;
+          b.querySelector('[data-status]').textContent = over
+            ? `About ${fmt(fit)} of ${plural(listed.length, 'description')} fit in Claude Code’s skill listing. It drops the rest, starting with the skills you use least.`
+            : `All ${plural(listed.length, 'description')} fit in Claude Code’s skill listing.`;
+          b.querySelector('[data-note]').textContent = `The budget is 1% of the context window.${manualCount ? ` ${plural(manualCount, 'manual-only skill')} ${manualCount === 1 ? 'is' : 'are'} left out.` : ''}`;
+        }
+      }
+      if (budgets.length) {
+        let saved;
+        try {
+          saved = +localStorage.getItem('context');
+        } catch {}
+        renderBudget(saved === 1000000 ? 1000000 : 200000);
+      }
       filter();
       route();
     </script>
