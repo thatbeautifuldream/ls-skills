@@ -77,6 +77,20 @@
                 <h2 id="doc-name" class="font-medium text-balance break-words"></h2>
                 <p id="doc-path" class="font-mono text-faint break-all"></p>
               </div>
+              <dl id="doc-context" class="flex flex-wrap gap-x-8 gap-y-3">
+                <div class="flex flex-col gap-1">
+                  <dt class="font-medium">Always loaded</dt>
+                  <dd data-listing class="flex items-center gap-2 text-muted-foreground"></dd>
+                </div>
+                <div class="flex flex-col gap-1">
+                  <dt class="font-medium">When used</dt>
+                  <dd data-body class="flex items-center gap-2 text-muted-foreground"></dd>
+                </div>
+                <div class="flex flex-col gap-1" data-all-wrap>
+                  <dt class="font-medium">With every file</dt>
+                  <dd data-all class="flex items-center gap-2 text-muted-foreground tabular-nums"></dd>
+                </div>
+              </dl>
               <div id="file-picker" class="inline-grid max-w-full grid-cols-[1fr_--spacing(8)] self-start">
                 <label for="file" class="sr-only">File</label>
                 <select
@@ -107,11 +121,27 @@
         <a class="flex flex-col rounded-lg px-3 py-2.5 not-data-selected:hover:bg-(--interactive-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) data-selected:bg-(--interactive-pressed) sm:py-2">
           <span class="flex items-baseline justify-between gap-2">
             <span data-name class="min-w-0 font-medium break-words"></span>
-            <span data-dir class="shrink-0 font-mono text-faint" hidden></span>
+            <span class="flex shrink-0 items-center gap-2 self-start">
+              <span data-dir class="font-mono text-faint" hidden></span>
+              <span data-tokens></span>
+            </span>
           </span>
           <span data-description class="line-clamp-2 text-muted-foreground"></span>
         </a>
       </li>
+    </template>
+
+    <template id="badge">
+      <span data-tokens class="flex items-center gap-1 rounded-sm bg-muted pr-1.5 pl-1 text-muted-foreground tabular-nums inset-ring inset-ring-border data-heavy:bg-(--interactive-pressed) data-heavy:text-foreground data-heavy:inset-ring-input">
+        <svg viewBox="0 0 24 24" aria-hidden="true" class="size-3.5 shrink-0 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] sm:size-3">
+          <circle cx="8" cy="8" r="6" />
+          <path d="M18.09 10.37A6 6 0 1 1 10.34 18" />
+          <path d="M7 6h1v4" />
+          <path d="m16.71 13.88.7.71-2.82 2.82" />
+        </svg>
+        <span data-value></span>
+        <span class="sr-only">tokens</span>
+      </span>
     </template>
 
     <script>
@@ -119,6 +149,24 @@
       const $ = (id) => document.getElementById(id);
       const fmt = (n) => n.toLocaleString();
       const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
+      const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format;
+      const strip = (s) => s.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+      // ponytail: ~3.5 chars per token approximates Claude's tokenizer; swap in a real tokenizer if exact counts matter.
+      const tokens = (s) => Math.ceil(s.length / 3.5);
+      const approx = (s) => `≈${compact(tokens(s))} tokens`;
+      const badge = (text, title) => {
+        const t = tokens(text);
+        const b = $('badge').content.firstElementChild.cloneNode(true);
+        b.title = title;
+        b.querySelector('[data-value]').textContent = compact(t);
+        b.toggleAttribute('data-heavy', t >= 5000);
+        return b;
+      };
+      const cost = (skill) => ({
+        listing: `${skill.name}: ${skill.description}`,
+        body: strip(skill.files[0].body),
+        all: strip(skill.files[0].body) + skill.files.slice(1).map((f) => f.body).join(''),
+      });
       const total = groups.reduce((n, g) => n + g.skills.length, 0);
       const files = groups.reduce((n, g) => n + g.skills.reduce((m, s) => m + s.files.length, 0), 0);
       const hashFor = (gi, name, file) =>
@@ -281,6 +329,7 @@
             dir.textContent = g.dir.replace(/^~\/\.|\/skills$/g, '');
             dir.hidden = false;
           }
+          a.querySelector('[data-tokens]').replaceWith(badge(cost(skill).body, 'Approximate tokens SKILL.md adds to context when the skill is used'));
           const desc = a.querySelector('[data-description]');
           if (skill.description) desc.textContent = skill.description;
           else desc.remove();
@@ -337,8 +386,14 @@
         $('doc-name').textContent = skill.name;
         $('doc-path').textContent = skill.path;
         $('file-picker').hidden = skill.files.length < 2;
-        $('file').replaceChildren(...skill.files.map((f) => new Option(f.path, f.path, false, f === doc)));
-        $('content').innerHTML = md(doc.body.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, ''), { gi: +gi, skill, file: doc.path });
+        $('file').replaceChildren(...skill.files.map((f, i) => new Option(`${f.path} · ${approx(i ? f.body : strip(f.body))}`, f.path, false, f === doc)));
+        const c = cost(skill);
+        const ctx = $('doc-context');
+        ctx.querySelector('[data-listing]').replaceChildren(badge(c.listing, 'Approximate tokens in context every session'), 'Name and description');
+        ctx.querySelector('[data-body]').replaceChildren(badge(c.body, 'Approximate tokens added when the skill is used'), 'SKILL.md');
+        ctx.querySelector('[data-all-wrap]').hidden = skill.files.length < 2;
+        ctx.querySelector('[data-all]').replaceChildren(badge(c.all, 'Approximate tokens if every file is read'), plural(skill.files.length, 'file'));
+        $('content').innerHTML = md(strip(doc.body), { gi: +gi, skill, file: doc.path });
         $('reader').scrollTop = 0;
         rows.find((r) => r.skill === skill).a.scrollIntoView({ block: 'nearest' });
       }
@@ -350,7 +405,8 @@
       });
       addEventListener('hashchange', route);
 
-      $('summary').textContent = `${plural(total, 'skill')} · ${plural(files, 'file')} · ${plural(groups.length, 'folder')}`;
+      const listing = groups.reduce((n, g) => n + g.skills.reduce((m, s) => m + tokens(cost(s).listing), 0), 0);
+      $('summary').textContent = `${plural(total, 'skill')} · ${plural(files, 'file')} · ${plural(groups.length, 'folder')} · ≈${compact(listing)} tokens always loaded`;
       filter();
       route();
     </script>
