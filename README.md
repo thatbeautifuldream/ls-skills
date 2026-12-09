@@ -16,15 +16,18 @@ It scans your skill folders, builds a single HTML file in your temp directory, a
 ## What it shows
 
 - Every skill in `~/.claude/skills`, `~/.agents/skills`, and `~/.codex/skills`, with the `name` and `description` from its `SKILL.md` frontmatter.
+- Skills in the project you run it from, in `.claude/skills` and `.agents/skills`.
+- Skills from your enabled Claude Code plugins, named `plugin:skill` as Claude Code lists them.
+- Problems with a skill: missing frontmatter, a name that doesn't match its folder, a missing or very short description, a description Claude Code cuts off, a `SKILL.md` over 500 lines, and links to files that don't exist. Skill folders that are broken symlinks are listed too.
 - Each skill's markdown files, rendered as HTML: `SKILL.md` plus any other `.md` files in the skill folder, such as `references/`.
 - An estimate of the context each skill costs: the name and description that are always loaded, the `SKILL.md` body that loads when the skill is used, and each other file, which loads only when it is read. Estimates assume about 3.5 characters per token.
-- How much of Claude Code's skill listing your skills use. The listing gets 1% of the context window in characters, and past that Claude Code drops descriptions. Skills with `disable-model-invocation: true` are marked manual and left out, since their description never loads.
+- How much of Claude Code's skill listing your skills use, counting personal, project, and plugin skills. The listing gets 1% of the context window in characters, and past that Claude Code drops descriptions. Skills with `disable-model-invocation: true` are marked manual and left out, since their description never loads.
 - Skills that are symlinks into another scanned folder appear once, under the folder that holds the real files. The folder shows how many entries link to it.
 
 ## Using the page
 
 - Filter by name or description with the search box.
-- Pick a folder in the sidebar, or in the tabs on smaller screens.
+- Pick a folder or plugin in the sidebar, or in the tabs on smaller screens. Pick Problems to see only skills with problems.
 - Select a skill to read it. Use the file menu to switch between its markdown files. Links between those files open in the reader.
 - The address keeps the open skill and file, so refresh and the back button work.
 - Press <kbd>⌘</kbd> <kbd>D</kbd> (macOS) or <kbd>Ctrl</kbd> <kbd>D</kbd> (Windows and Linux) to switch between light and dark. The page follows your system theme until you do.

@@ -95,6 +95,10 @@
                   <dd data-all class="flex items-center gap-2 text-muted-foreground tabular-nums"></dd>
                 </div>
               </dl>
+              <section id="doc-problems" class="flex flex-col gap-1" hidden>
+                <h3 class="font-medium text-error"></h3>
+                <ul role="list" class="flex list-disc flex-col gap-1 pl-5 text-muted-foreground text-pretty marker:text-error"></ul>
+              </section>
               <div id="file-picker" class="inline-grid max-w-full grid-cols-[1fr_--spacing(8)] self-start">
                 <label for="file" class="sr-only">File</label>
                 <select
@@ -128,6 +132,10 @@
             <span class="flex shrink-0 items-center gap-2 self-start">
               <span data-dir class="font-mono text-faint" hidden></span>
               <span data-manual class="text-faint" hidden>Manual</span>
+              <svg data-problem viewBox="0 0 24 24" role="img" class="size-4 shrink-0 fill-error sm:size-3.5" hidden>
+                <title></title>
+                <path d="M12 22C6.477 22 2 17.523 2 12S6.477 2 12 2s10 4.477 10 10-4.477 10-10 10Zm0-2a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm-1-5h2v2h-2v-2Zm0-8h2v6h-2V7Z" />
+              </svg>
               <span data-tokens></span>
             </span>
           </span>
@@ -322,10 +330,12 @@
 
       let folder = 'all';
 
+      const flagged = groups.reduce((n, g) => n + g.skills.filter((s) => s.problems.length).length, 0);
       const folders = [
         { key: 'all', label: 'All skills', short: 'All', count: total },
-        ...groups.map((g, gi) => ({ key: gi, label: g.dir, short: g.dir, count: g.skills.length, mono: true })),
-      ].map((f) => {
+        ...(flagged ? [{ key: 'problems', label: 'Problems', short: 'Problems', count: flagged }] : []),
+        ...groups.map((g, gi) => ({ key: gi, label: g.label, short: g.short, kind: g.kind, count: g.skills.length, mono: true })),
+      ].map((f, i, all) => {
         const make = (label, extra) => {
           const b = $('folder').content.firstElementChild.cloneNode(true);
           b.querySelector('[data-label]').textContent = label;
@@ -339,6 +349,12 @@
         };
         const side = make(f.label);
         const tab = make(f.short, 'whitespace-nowrap');
+        if (f.kind && f.kind !== all[i - 1].kind) {
+          const h = document.createElement('h2');
+          h.className = 'px-3 pt-4 pb-1 text-faint';
+          h.textContent = f.kind;
+          $('sidebar').append(h);
+        }
         $('sidebar').append(side);
         $('tabs').append(tab);
         return { ...f, buttons: [side, tab] };
@@ -353,10 +369,13 @@
           a.querySelector('[data-name]').textContent = skill.name;
           if (names.indexOf(skill.name) !== names.lastIndexOf(skill.name)) {
             const dir = a.querySelector('[data-dir]');
-            dir.textContent = g.dir.replace(/^~\/\.|\/skills$/g, '');
+            dir.textContent = g.short;
             dir.hidden = false;
           }
           a.querySelector('[data-manual]').hidden = !skill.manual;
+          const problem = a.querySelector('[data-problem]');
+          problem.toggleAttribute('hidden', !skill.problems.length);
+          problem.querySelector('title').textContent = plural(skill.problems.length, 'problem');
           a.querySelector('[data-tokens]').replaceWith(badge(cost(skill).body, 'Approximate tokens SKILL.md adds to context when the skill is used'));
           const desc = a.querySelector('[data-description]');
           if (skill.description) desc.textContent = skill.description;
@@ -370,26 +389,32 @@
       function filter() {
         const q = $('q').value.trim().toLowerCase();
         const counts = groups.map(() => 0);
+        let flaggedShown = 0;
         let shown = 0;
         for (const r of rows) {
           const match = r.text.includes(q);
+          const bad = r.skill.problems.length > 0;
           if (match) counts[r.gi]++;
-          r.li.hidden = !(match && (folder === 'all' || folder === r.gi));
+          if (match && bad) flaggedShown++;
+          r.li.hidden = !(match && (folder === 'all' || folder === r.gi || (folder === 'problems' && bad)));
           shown += !r.li.hidden;
         }
         for (const f of folders) {
-          const n = f.key === 'all' ? counts.reduce((a, b) => a + b, 0) : counts[f.key];
+          const n = f.key === 'all' ? counts.reduce((a, b) => a + b, 0) : f.key === 'problems' ? flaggedShown : counts[f.key];
           for (const b of f.buttons) {
             b.querySelector('[data-count]').textContent = fmt(q ? n : f.count);
             b.toggleAttribute('data-selected', f.key === folder);
             b.setAttribute('aria-pressed', f.key === folder);
           }
         }
-        const size = folder === 'all' ? total : groups[folder].skills.length;
-        const linked = folder === 'all' ? [] : Object.entries(groups[folder].linkedFrom);
+        const group = groups[folder];
+        const size = folder === 'all' ? total : folder === 'problems' ? flagged : group.skills.length;
+        const linked = group ? Object.entries(group.linkedFrom) : [];
+        const broken = (folder === 'problems' ? groups : group ? [group] : []).flatMap((g) => g.broken.map((n) => `${g.label}/${n}`));
         $('list-meta').textContent = [
           q ? `${fmt(shown)} of ${plural(size, 'skill')}` : plural(size, 'skill'),
           ...linked.map(([dir, n]) => `${fmt(n)} linked from ${dir}`),
+          ...(broken.length ? [`Broken ${broken.length === 1 ? 'link' : 'links'}, pointing at nothing: ${broken.join(', ')}`] : []),
         ].join(' · ');
         $('empty').hidden = !!shown;
         $('empty').textContent = `No skills match “${$('q').value.trim()}”.`;
@@ -425,6 +450,16 @@
         );
         ctx.querySelector('[data-body]').replaceChildren(badge(c.body, 'Approximate tokens added when the skill is used'), 'SKILL.md');
         ctx.querySelector('[data-all-wrap]').hidden = skill.files.length < 2;
+        const probs = $('doc-problems');
+        probs.hidden = !skill.problems.length;
+        probs.querySelector('h3').textContent = plural(skill.problems.length, 'problem');
+        probs.querySelector('ul').replaceChildren(
+          ...skill.problems.map((p) => {
+            const li = document.createElement('li');
+            li.textContent = p;
+            return li;
+          }),
+        );
         ctx.querySelector('[data-all]').replaceChildren(badge(c.all, 'Approximate tokens if every file is read'), plural(skill.files.length, 'file'));
         $('content').innerHTML = md(strip(doc.body), { gi: +gi, skill, file: doc.path });
         $('reader').scrollTop = 0;
@@ -438,10 +473,10 @@
       });
       addEventListener('hashchange', route);
 
-      $('summary').textContent = `${plural(total, 'skill')} · ${plural(files, 'file')} · ${plural(groups.length, 'folder')}`;
+      $('summary').textContent = `${plural(total, 'skill')} · ${plural(files, 'file')} · ${plural(groups.length, 'source')}`;
 
-      // Claude Code lists skills reachable from ~/.claude/skills; the listing budget is 1% of the context window, in characters.
-      const claude = groups.flatMap((g) => g.skills).filter((s) => s.dirs.includes('~/.claude/skills'));
+      // Claude Code lists personal, project, and plugin skills; the listing budget is 1% of the context window, in characters.
+      const claude = groups.flatMap((g) => g.skills).filter((s) => s.claude);
       const listed = claude.filter((s) => !s.manual);
       const used = listed.reduce((n, s) => n + cost(s).listing.length, 0);
       const manualCount = claude.length - listed.length;
@@ -477,7 +512,7 @@
           b.querySelector('[data-status]').textContent = over
             ? `About ${fmt(fit)} of ${plural(listed.length, 'description')} fit in Claude Code’s skill listing. It drops the rest, starting with the skills you use least.`
             : `All ${plural(listed.length, 'description')} fit in Claude Code’s skill listing.`;
-          b.querySelector('[data-note]').textContent = `The budget is 1% of the context window.${manualCount ? ` ${plural(manualCount, 'manual-only skill')} ${manualCount === 1 ? 'is' : 'are'} left out.` : ''}`;
+          b.querySelector('[data-note]').textContent = `The budget is 1% of the context window. Counts the personal, project, and plugin skills Claude Code loads in this folder.${manualCount ? ` ${plural(manualCount, 'manual-only skill')} ${manualCount === 1 ? 'is' : 'are'} left out.` : ''}`;
         }
       }
       if (budgets.length) {

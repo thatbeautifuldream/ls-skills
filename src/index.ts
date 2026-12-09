@@ -6,12 +6,57 @@ import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 
 type File = { path: string; body: string };
-type Skill = { name: string; description: string; whenToUse: string; manual: boolean; path: string; dirs: string[]; files: File[] };
-type Group = { dir: string; skills: Skill[]; linkedFrom: Record<string, number> };
+type Skill = { name: string; description: string; whenToUse: string; manual: boolean; claude: boolean; path: string; dirs: string[]; files: File[]; problems: string[] };
+type Kind = 'Personal' | 'Project' | 'Plugins';
+type Source = { dir: string; label: string; short: string; kind: Kind; prefix: string; claude: boolean };
+type Group = Omit<Source, 'dir'> & { dir: string; skills: Skill[]; linkedFrom: Record<string, number>; broken: string[] };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const home = os.homedir();
-const dirs = ['.claude/skills', '.agents/skills', '.codex/skills'].map((d) => path.join(home, d));
+const cwd = process.cwd();
+const tilde = (p: string) => p.replace(home, '~');
+const readJson = (f: string) => {
+  try {
+    return JSON.parse(fs.readFileSync(f, 'utf8'));
+  } catch {
+    return undefined;
+  }
+};
+
+const personal: Source[] = ['claude', 'agents', 'codex'].map((a) => {
+  const dir = path.join(home, `.${a}/skills`);
+  return { dir, label: tilde(dir), short: a, kind: 'Personal', prefix: '', claude: a === 'claude' };
+});
+const project: Source[] = ['claude', 'agents'].map((a) => ({
+  dir: path.join(cwd, `.${a}/skills`),
+  label: `./.${a}/skills`,
+  short: `./.${a}`,
+  kind: 'Project',
+  prefix: '',
+  claude: a === 'claude',
+}));
+
+// Plugin skills load as "plugin:skill" from skills/ plus any paths in the manifest's "skills" field.
+// ponytail: user-scope plugins only; add project and local scopes when someone needs them.
+const enabled = readJson(path.join(home, '.claude/settings.json'))?.enabledPlugins ?? {};
+const installed = readJson(path.join(home, '.claude/plugins/installed_plugins.json'))?.plugins ?? {};
+const plugins: Source[] = Object.entries(installed as Record<string, { scope: string; installPath: string }[]>)
+  .filter(([id]) => enabled[id] !== false)
+  .flatMap(([id, installs]) => {
+    const install = installs.find((i) => i.scope === 'user');
+    if (!install) return [];
+    const manifest = readJson(path.join(install.installPath, '.claude-plugin/plugin.json')) ?? {};
+    const name: string = manifest.name ?? id.split('@')[0];
+    const extra: string[] = [manifest.skills ?? []].flat();
+    return ['skills', ...extra].map((d) => ({
+      dir: path.resolve(install.installPath, d),
+      label: name,
+      short: name,
+      kind: 'Plugins' as const,
+      prefix: `${name}:`,
+      claude: true,
+    }));
+  });
 
 function frontmatter(text: string): Record<string, string> {
   const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---/);
@@ -34,44 +79,109 @@ function markdown(dir: string): File[] {
     .map((f) => ({ path: f.split(path.sep).join('/'), body: fs.readFileSync(path.join(dir, f), 'utf8') }));
 }
 
-const tilde = (p: string) => p.replace(home, '~');
-const realDirs = new Map(dirs.filter((d) => fs.existsSync(d)).map((d) => [fs.realpathSync(d), d]));
-const byDir = new Map<string, Group>([...realDirs.values()].map((d) => [d, { dir: tilde(d), skills: [], linkedFrom: {} }]));
+const LISTING_CAP = 1536;
+const fmt = (n: number) => n.toLocaleString('en');
+
+// Relative links in a skill's markdown that point at files that are not there.
+function brokenLinks(dir: string, files: File[]): string[] {
+  return files.flatMap((f) => {
+    const urls = [...f.body
+        .replace(/^---\r?\n[\s\S]*?\r?\n---/, '')
+        .replace(/^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1/gm, '')
+        .replace(/(`+)[^\n]*?\1/g, '')
+        .matchAll(/\[[^\]\n]*\]\(<?([^)\s>]+)>?/g)]
+      .map((m) => m[1].split(/[?#]/)[0])
+      .filter((url) => url && !/^([a-z][\w+.-]*:|\/|~)/i.test(url))
+      .filter((url) => {
+        try {
+          return !fs.existsSync(path.join(dir, path.dirname(f.path), decodeURIComponent(url)));
+        } catch {
+          return true;
+        }
+      });
+    const missing = [...new Set(urls)];
+    if (!missing.length) return [];
+    const named = missing.slice(0, 3).map((u) => `“${u}”`).join(', ');
+    const more = missing.length > 3 ? `, and ${missing.length - 3} more` : '';
+    return [`${f.path} links to ${missing.length === 1 ? 'a file that doesn’t' : 'files that don’t'} exist: ${named}${more}.`];
+  });
+}
+
+function problems(folder: string, text: string, fm: Record<string, string>, manual: boolean, dir: string, files: File[]): string[] {
+  const out: string[] = [];
+  const listing = `${fm.description ?? ''} ${fm.when_to_use ?? ''}`.trim().length;
+  const lines = text.split(/\r?\n/).length;
+  if (!/^---\r?\n/.test(text)) out.push('SKILL.md has no frontmatter. Start it with a --- block that sets name and description.');
+  if (fm.name && fm.name !== folder) out.push(`Its name, “${fm.name}”, doesn’t match its folder, “${folder}”. The Agent Skills format expects them to match.`);
+  if (!fm.description) out.push('It has no description, so the agent can’t tell when to use it. Add a description to the frontmatter.');
+  else if (fm.description.length < 40) out.push(`Its description is ${fm.description.length} characters, too short to choose by. Say what it does and when to use it.`);
+  if (!manual && listing > LISTING_CAP)
+    out.push(`Its description and when_to_use add up to ${fmt(listing)} characters. Claude Code cuts them at ${fmt(LISTING_CAP)}, so the rest is never seen.`);
+  if (lines > 500) out.push(`SKILL.md is ${fmt(lines)} lines. Keep it under 500 and move detail into files that load only when read.`);
+  return [...out, ...brokenLinks(dir, files)];
+}
+
+const sources = [...personal, ...project, ...plugins];
+const groups: Group[] = [];
+const owners = new Map<string, Group>();
+for (const { dir, ...src } of sources) {
+  if (!fs.existsSync(dir)) continue;
+  const real = fs.realpathSync(dir);
+  if (owners.has(real)) continue;
+  const g: Group = { ...src, dir: tilde(dir), skills: [], linkedFrom: {}, broken: [] };
+  owners.set(real, g);
+  groups.push(g);
+}
 const seen = new Map<string, Skill>();
 
 // Symlinked skills are listed once, under the scanned folder that holds the real files.
-for (const dir of realDirs.values()) {
-  for (const n of fs.readdirSync(dir).filter((n) => !n.startsWith('.'))) {
-    const f = path.join(dir, n, 'SKILL.md');
+for (const [realDir, group] of owners) {
+  for (const n of fs.readdirSync(realDir).filter((n) => !n.startsWith('.'))) {
+    const entry = path.join(realDir, n);
+    if (!fs.existsSync(entry)) {
+      if (fs.lstatSync(entry).isSymbolicLink()) group.broken.push(n);
+      continue;
+    }
+    const f = path.join(entry, 'SKILL.md');
     if (!fs.existsSync(f)) continue;
-    const real = fs.realpathSync(path.join(dir, n));
-    const owner = byDir.get(realDirs.get(path.dirname(real)) ?? dir)!;
-    if (owner !== byDir.get(dir)) owner.linkedFrom[tilde(dir)] = (owner.linkedFrom[tilde(dir)] ?? 0) + 1;
-    if (seen.has(real)) {
-      seen.get(real)!.dirs.push(tilde(dir));
+    const real = fs.realpathSync(entry);
+    const owner = owners.get(path.dirname(real)) ?? group;
+    if (owner !== group) owner.linkedFrom[group.dir] = (owner.linkedFrom[group.dir] ?? 0) + 1;
+    const known = seen.get(real);
+    if (known) {
+      known.dirs.push(group.dir);
+      known.claude ||= group.claude;
       continue;
     }
     const text = fs.readFileSync(f, 'utf8');
     const fm = frontmatter(text);
+    const manual = /^(true|yes|on|1)$/i.test(fm['disable-model-invocation'] ?? '');
+    const files = [{ path: 'SKILL.md', body: text }, ...markdown(real)];
     const skill: Skill = {
-      name: fm.name || n,
+      name: owner.prefix + (fm.name || n),
       description: fm.description ?? '',
       whenToUse: fm.when_to_use ?? '',
-      manual: /^(true|yes|on|1)$/i.test(fm['disable-model-invocation'] ?? ''),
+      manual,
+      claude: group.claude,
       path: real,
-      dirs: [tilde(dir)],
-      files: [{ path: 'SKILL.md', body: text }, ...markdown(real)],
+      dirs: [group.dir],
+      files,
+      problems: problems(path.basename(real), text, fm, manual, real, files),
     };
     seen.set(real, skill);
     owner.skills.push(skill);
   }
 }
 
-const groups = [...byDir.values()].filter((g) => g.skills.length);
-for (const g of groups) g.skills.sort((a, b) => a.name.localeCompare(b.name));
+const shown = groups.filter((g) => g.skills.length || g.broken.length);
+for (const g of shown) g.skills.sort((a, b) => a.name.localeCompare(b.name));
 
-const total = groups.reduce((n, g) => n + g.skills.length, 0);
-console.log(`${total} skills found`);
+const all = shown.flatMap((g) => g.skills);
+const flagged = all.filter((s) => s.problems.length).length;
+const broken = shown.reduce((n, g) => n + g.broken.length, 0);
+console.log(
+  [`${all.length} skills found`, flagged && `${flagged} with problems`, broken && `${broken} broken ${broken === 1 ? "link" : "links"}`].filter(Boolean).join(', '),
+);
 
 const css = fs
   .readFileSync(path.join(here, 'styles.css'), 'utf8')
@@ -79,7 +189,7 @@ const css = fs
 const html = fs
   .readFileSync(path.join(here, 'template.html'), 'utf8')
   .replace('/*__CSS__*/', () => css)
-  .replace('"__DATA__"', () => JSON.stringify(groups).replace(/</g, '\\u003c'));
+  .replace('"__DATA__"', () => JSON.stringify(shown).replace(/</g, '\\u003c'));
 
 const out = path.join(os.tmpdir(), 'ls-skills.html');
 fs.writeFileSync(out, html);
