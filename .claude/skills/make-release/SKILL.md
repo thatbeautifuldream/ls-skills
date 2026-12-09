@@ -5,7 +5,7 @@ description: Release a new version of ls-skills to npm by bumping the version, t
 
 # Make release
 
-Releases go through `.github/workflows/publish.yml`. Pushing a `v*` tag publishes to npm with trusted publishing (OIDC) and provenance. Never run `npm publish` locally and never ask for an npm token.
+Releases go through `.github/workflows/publish.yml`. Pushing a `v*` tag publishes to npm with trusted publishing (OIDC) and provenance, then creates a GitHub release for the tag whose notes list every commit since the previous tag. Never run `npm publish` locally and never ask for an npm token.
 
 ## 1. Check the state
 
@@ -40,4 +40,13 @@ git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --
 
 - Find the run with `gh run list --workflow publish.yml --limit 1`. Report its URL and result.
 - If it fails, read `gh run view <id> --log-failed`. Report the cause. Don't retag or force-push. A version that already reached npm can't be published again, so fix forward with a new bump.
-- When it succeeds, `npm view ls-skills version` returns the new version. Report the version, the tag, and the npm page: https://www.npmjs.com/package/ls-skills
+- When it succeeds, `npm view ls-skills version` returns the new version. The registry can lag a minute; check `https://registry.npmjs.org/ls-skills` if it still shows the old one.
+- `gh release view <tag>` shows the GitHub release with the commit list. If the publish succeeded but the release is missing, create it with the same notes:
+
+  ```sh
+  prev=$(git describe --tags --abbrev=0 "<tag>^" 2>/dev/null || true)
+  git log --pretty='- %s (%h)' ${prev:+$prev..}<tag> > notes.md
+  gh release create <tag> --title <tag> --notes-file notes.md --verify-tag
+  ```
+
+- Report the version, the tag, the GitHub release URL, and the npm page: https://www.npmjs.com/package/ls-skills
