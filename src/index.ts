@@ -198,6 +198,7 @@ const css = fs
 const html = fs
   .readFileSync(path.join(here, 'template.html'), 'utf8')
   .replace('/*__CSS__*/', () => css)
+  .replace('/*__READER__*/', () => fs.readFileSync(path.join(here, 'reader.js'), 'utf8').replace(/<\/script/gi, '<\\/script'))
   .replace('"__DATA__"', () => JSON.stringify(shown).replace(/</g, '\\u003c'));
 
 const out = path.join(os.tmpdir(), 'ls-skills.html');

@@ -29,7 +29,7 @@ It prints each source with its skills: name, description, path, file list, and p
 - Problems with a skill: missing frontmatter, a name that doesn't match its folder, a missing or very short description, a description Claude Code cuts off, a `SKILL.md` over 500 lines, and links to files that don't exist. Skill folders that are broken symlinks are listed too.
 - Each skill's markdown files, rendered as HTML: `SKILL.md` plus any other `.md` files in the skill folder, such as `references/`.
 - An estimate of the context each skill costs: the name and description that are always loaded, the `SKILL.md` body that loads when the skill is used, and each other file, which loads only when it is read. Estimates assume about 3.5 characters per token.
-- How much of Claude Code's skill listing your skills use, counting personal, project, and plugin skills. The listing gets 1% of the context window in characters, and past that Claude Code drops descriptions. Skills with `disable-model-invocation: true` are marked manual and left out, since their description never loads.
+- How much of Claude Code's skill listing your skills use, counting personal, project, and plugin skills. The listing gets 1% of the context window, about 6,000 characters for 200K tokens and 30,000 for 1M, and past that Claude Code drops descriptions. Skills with `disable-model-invocation: true` are marked manual and left out, since their description never loads.
 - Skills that are symlinks into another scanned folder appear once, under the folder that holds the real files. The folder shows how many entries link to it.
 
 ## Using the page
@@ -59,11 +59,12 @@ npm run dev
 | Path | Purpose |
 | --- | --- |
 | `src/index.ts` | Scans the skill folders and writes the page |
-| `src/template.html` | Page markup, filtering, routing, and the markdown renderer |
+| `src/template.html` | Page markup, filtering, and routing |
+| `src/reader.js` | Markdown rendering with markdown-it, sanitizing with DOMPurify, and code highlighting with Shiki, bundled into the page at build time |
 | `src/styles.css` | Tailwind CSS v4 theme tokens, fonts, and reader styles |
 | `src/fonts/` | Allo and Paper Mono webfonts with their licenses |
 
-The package has no runtime dependencies.
+The package has no runtime dependencies. The reader's libraries are bundled into `dist/reader.js` at build time.
 
 ## Publishing
 
