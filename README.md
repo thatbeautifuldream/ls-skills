@@ -8,6 +8,14 @@ npx ls-skills
 
 It scans your skill folders, builds a single HTML file in your temp directory, and opens it in your default browser. Nothing is uploaded and nothing leaves your machine.
 
+To get the inventory as JSON instead, for scripts and agents, run:
+
+```sh
+npx ls-skills --json
+```
+
+It prints each source with its skills: name, description, path, file list, and problems. It leaves out file contents and doesn't open the page.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://github.com/user-attachments/assets/a70b3c94-d1e5-4c08-82ee-be4127158796" />
   <img alt="The ls-skills page: folders in a sidebar, a searchable list of skills, and the selected skill's SKILL.md rendered in a reader pane" src="https://github.com/user-attachments/assets/91e316d6-c46b-49ba-aef2-eb0d77e797d7" />
@@ -29,6 +37,9 @@ It scans your skill folders, builds a single HTML file in your temp directory, a
 - Filter by name or description with the search box.
 - Pick a folder or plugin in the sidebar, or in the tabs on smaller screens. Pick Problems to see only skills with problems.
 - Select a skill to read it. Use the file menu to switch between its markdown files. Links between those files open in the reader.
+- Sort the list by name, by listing cost, or by size, the tokens `SKILL.md` adds when the skill is used.
+- Switch between the rendered file and its raw markdown, frontmatter included.
+- Copy the skill's folder path, or open the current file in VS Code.
 - The address keeps the open skill and file, so refresh and the back button work.
 - Press <kbd>⌘</kbd> <kbd>D</kbd> (macOS) or <kbd>Ctrl</kbd> <kbd>D</kbd> (Windows and Linux) to switch between light and dark. The page follows your system theme until you do.
 

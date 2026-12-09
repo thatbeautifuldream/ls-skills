@@ -176,6 +176,15 @@ for (const [realDir, group] of owners) {
 const shown = groups.filter((g) => g.skills.length || g.broken.length);
 for (const g of shown) g.skills.sort((a, b) => a.name.localeCompare(b.name));
 
+if (process.argv.includes('--json')) {
+  const inventory = shown.map(({ prefix, claude, ...g }) => ({
+    ...g,
+    skills: g.skills.map(({ files, ...s }) => ({ ...s, files: files.map((f) => f.path) })),
+  }));
+  await new Promise((done) => process.stdout.write(JSON.stringify(inventory, null, 2) + '\n', done));
+  process.exit();
+}
+
 const all = shown.flatMap((g) => g.skills);
 const flagged = all.filter((s) => s.problems.length).length;
 const broken = shown.reduce((n, g) => n + g.broken.length, 0);
