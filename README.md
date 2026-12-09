@@ -39,7 +39,7 @@ It prints each source with its skills: name, description, path, file list, and p
 - Select a skill to read it. Use the file menu to switch between its markdown files. Links between those files open in the reader.
 - Sort the list by name, by listing cost, or by size, the tokens `SKILL.md` adds when the skill is used.
 - Switch between the rendered file and its raw markdown, frontmatter included.
-- Copy the skill's folder path, or open the current file in VS Code.
+- Copy the skill's folder path, or open the current file in any installed editor (VS Code, Cursor, Windsurf, Zed, VSCodium, Kiro, IntelliJ IDEA, WebStorm, PyCharm), with logos from [svgl](https://svgl.app).
 - The address keeps the open skill and file, so refresh and the back button work.
 - Press <kbd>⌘</kbd> <kbd>D</kbd> (macOS) or <kbd>Ctrl</kbd> <kbd>D</kbd> (Windows and Linux) to switch between light and dark. The page follows your system theme until you do.
 

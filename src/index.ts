@@ -201,8 +201,36 @@ const html = fs
   .replace('/*__READER__*/', () => fs.readFileSync(path.join(here, 'reader.js'), 'utf8').replace(/<\/script/gi, '<\\/script'))
   .replace('"__DATA__"', () => JSON.stringify(shown).replace(/</g, '\\u003c'));
 
+const pathDirs = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
+const exts = process.platform === 'win32' ? ['.cmd', '.exe'] : [''];
+const editors = (
+  [
+    ['VS Code', 'vscode://file', ['Visual Studio Code'], ['code'], ['vscode']],
+    ['VS Code Insiders', 'vscode-insiders://file', ['Visual Studio Code - Insiders'], ['code-insiders'], ['vscode']],
+    ['Cursor', 'cursor://file', ['Cursor'], ['cursor'], ['cursor_light', 'cursor_dark']],
+    ['Windsurf', 'windsurf://file', ['Windsurf'], ['windsurf'], ['windsurf-light', 'windsurf-dark']],
+    ['Zed', 'zed://file', ['Zed'], ['zed', 'zeditor'], ['zed-logo', 'zed-logo_dark']],
+    ['VSCodium', 'vscodium://file', ['VSCodium'], ['codium'], ['vscodium']],
+    ['Kiro', 'kiro://file', ['Kiro'], ['kiro'], ['kiro']],
+    ['IntelliJ IDEA', 'idea://open?file=', ['IntelliJ IDEA', 'IntelliJ IDEA CE', 'IntelliJ IDEA Ultimate'], ['idea'], ['intellijidea']],
+    ['WebStorm', 'webstorm://open?file=', ['WebStorm'], ['webstorm'], ['webstorm']],
+    ['PyCharm', 'pycharm://open?file=', ['PyCharm', 'PyCharm CE', 'PyCharm Professional Edition'], ['pycharm'], ['pycharm']],
+  ] as const
+)
+  .filter(
+    ([, , apps, bins]) =>
+      (process.platform === 'darwin' && apps.some((a) => ['/Applications', path.join(home, 'Applications')].some((d) => fs.existsSync(path.join(d, `${a}.app`))))) ||
+      bins.some((b) => pathDirs.some((d) => exts.some((x) => fs.existsSync(path.join(d, b + x))))),
+  )
+  .map(([name, url, , , icons]) => ({
+    name,
+    url,
+    icons: icons.map((i) => `data:image/svg+xml;base64,${fs.readFileSync(path.join(here, 'icons', `${i}.svg`)).toString('base64')}`),
+  }));
+const page = html.replace('"__EDITORS__"', () => JSON.stringify(editors));
+
 const out = path.join(os.tmpdir(), 'ls-skills.html');
-fs.writeFileSync(out, html);
+fs.writeFileSync(out, page);
 console.log(out);
 const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
 execFile(opener, [out]);

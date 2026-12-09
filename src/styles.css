@@ -277,6 +277,7 @@
     }
     & [data-frontmatter] {
       font-size: 0.9375em;
+      line-height: 1.6;
 
       & th {
         width: 1%;
@@ -334,4 +335,105 @@
 *:not([class*="rounded-full"])::before,
 *:not([class*="rounded-full"])::after {
   corner-shape: squircle !important;
+}
+
+
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-group(skill),
+  ::view-transition-group(skill-title) {
+    animation-duration: 420ms;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  ::view-transition-old(skill),
+  ::view-transition-new(skill) {
+    height: 100%;
+    object-fit: none;
+    object-position: left top;
+    overflow: clip;
+    mix-blend-mode: normal;
+  }
+  ::view-transition-group(*.card) {
+    animation-duration: 380ms;
+    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  /* A card that stays moves as one solid piece: no crossfade with itself, no stretched text when its height changes. */
+  ::view-transition-old(*.card),
+  ::view-transition-new(*.card) {
+    height: 100%;
+    object-fit: none;
+    object-position: left top;
+    overflow: clip;
+    mix-blend-mode: normal;
+    animation: none;
+  }
+  ::view-transition-old(*.card):not(:only-child) {
+    opacity: 0;
+  }
+  ::view-transition-new(*.card):only-child {
+    animation: 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both card-in;
+  }
+  ::view-transition-old(*.card):only-child {
+    animation: 160ms ease-out both card-out;
+  }
+  ::view-transition-old(skill) {
+    animation: 160ms ease-out both vt-out;
+  }
+  ::view-transition-new(skill) {
+    animation: 260ms ease-out 60ms both vt-in;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes card-out {
+  to {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@keyframes vt-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes vt-in {
+  from {
+    opacity: 0;
+  }
+}
+#editor-menu {
+  transform-origin: top right;
+  transition:
+    opacity 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    scale 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    display 150ms allow-discrete,
+    overlay 150ms allow-discrete;
+
+  &:not(:popover-open) {
+    opacity: 0;
+    scale: 0.97;
+    transition-duration: 100ms;
+  }
+  @starting-style {
+    &:popover-open {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+}
+
+/* Re-sorting or filtering the grid only moves cards; the rest of the page updates in place instead of crossfading. */
+:root:active-view-transition-type(grid)::view-transition-old(root),
+:root:active-view-transition-type(grid)::view-transition-new(root) {
+  animation: none;
 }

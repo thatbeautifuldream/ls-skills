@@ -29,9 +29,9 @@
   <body class="overflow-hidden bg-background font-sans text-base/6 font-[460] tracking-[-0.09px] text-foreground antialiased sm:text-sm/5">
     <div class="isolate flex h-dvh flex-col">
       <header class="flex shrink-0 flex-col gap-3 border-b border-rule px-4 py-3 sm:flex-row sm:items-center sm:gap-6">
-        <div class="flex min-w-0 flex-1 items-baseline gap-2">
-          <h1 class="font-medium">Skills</h1>
-          <p id="summary" class="truncate text-faint tabular-nums"></p>
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <h1 class="font-medium"><a href="#" class="rounded-sm hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Skills</a></h1>
+          <dl id="summary" class="flex min-w-0 gap-3 overflow-hidden border-l border-rule pl-3 whitespace-nowrap tabular-nums"></dl>
         </div>
         <div class="relative sm:w-72">
           <label for="q" class="sr-only">Filter skills</label>
@@ -61,9 +61,9 @@
           </div>
         </aside>
 
-        <div class="min-h-0 w-full overflow-y-auto md:w-80 md:shrink-0 md:border-r md:border-rule 2xl:w-96">
+        <div class="@container min-h-0 w-full overflow-y-auto md:w-80 md:shrink-0 md:border-r md:border-rule 2xl:w-96 in-data-home:w-auto! in-data-home:flex-1 in-data-home:border-r-0">
           <div data-budget-host class="border-b border-rule px-4 py-3 xl:hidden"></div>
-          <div class="flex items-start justify-between gap-3 px-4 pt-3 pb-1">
+          <div class="flex items-start justify-between gap-3 px-4 pt-3 pb-1 in-data-home:pt-4 in-data-home:pb-0 @2xl:in-data-home:px-6">
             <p id="list-meta" class="min-w-0 text-faint tabular-nums"></p>
             <div class="inline-grid shrink-0 grid-cols-[1fr_--spacing(6)]">
               <label for="sort" class="sr-only">Sort</label>
@@ -77,12 +77,12 @@
               </svg>
             </div>
           </div>
-          <ul id="list" role="list" class="flex flex-col gap-1 p-2"></ul>
+          <ul id="list" role="list" class="flex flex-col gap-1 p-2 in-data-home:grid in-data-home:grid-cols-1 in-data-home:gap-3 in-data-home:p-4 @2xl:in-data-home:grid-cols-2 @2xl:in-data-home:px-6 @5xl:in-data-home:grid-cols-3 @7xl:in-data-home:grid-cols-4"></ul>
           <p id="empty" class="px-4 pb-4 text-muted-foreground" hidden></p>
           <p class="px-4 py-3 text-right text-sm/5 text-faint sm:text-xs/5 xl:hidden">by <a href="https://milindmishra.com" target="_blank" rel="noopener" class="font-normal text-muted-foreground underline decoration-underline underline-offset-2 hover:text-foreground hover:decoration-current focus-visible:rounded-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">milind mishra</a></p>
         </div>
 
-        <main id="reader" class="group/reader min-w-0 flex-1 overflow-y-auto bg-background max-md:fixed max-md:inset-0 max-md:z-10 max-md:not-data-open:hidden">
+        <main id="reader" class="group/reader min-w-0 flex-1 overflow-y-auto bg-background in-data-home:hidden max-md:fixed max-md:inset-0 max-md:z-10 max-md:not-data-open:hidden">
           <div
             id="doc-bar"
             class="sticky top-0 z-10 flex h-13 items-center gap-2 border-b border-rule bg-background/90 px-2 backdrop-blur-sm transition-[translate,opacity] duration-300 ease-out motion-reduce:transition-none md:-mb-13 md:px-4 md:not-group-data-stuck/reader:pointer-events-none md:not-group-data-stuck/reader:-translate-y-full md:not-group-data-stuck/reader:opacity-0"
@@ -111,14 +111,20 @@
             <div aria-hidden="true" class="absolute inset-x-0 -bottom-px h-px origin-left scale-x-(--progress) bg-foreground/40 [--progress:0]"></div>
           </div>
           <p id="placeholder" class="grid h-full place-items-center p-6 text-faint">Select a skill to read its files.</p>
-          <article id="doc" class="mx-auto flex max-w-3xl flex-col gap-8 px-6 pt-8 pb-24 sm:px-10 sm:pt-12" hidden>
+          <article id="doc" class="mx-auto flex max-w-3xl flex-col gap-6 px-6 pt-8 pb-24 sm:px-10 sm:pt-12" hidden>
             <header class="flex flex-col gap-4">
               <div>
-                <h2 id="doc-name" class="text-xl font-medium text-pretty break-words"></h2>
+                <h2 id="doc-name" class="w-fit text-xl font-medium text-pretty break-words"></h2>
                 <p id="doc-path" class="font-mono text-faint break-all"></p>
                 <div class="mt-2 flex flex-wrap gap-2">
                   <button type="button" id="copy-path" class="inline-flex items-center rounded-md px-2 py-1 text-muted-foreground inset-ring inset-ring-border hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) sm:py-0.5">Copy path</button>
-                  <a id="open-editor" class="inline-flex items-center rounded-md px-2 py-1 text-muted-foreground inset-ring inset-ring-border hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) sm:py-0.5">Open in VS Code</a>
+                  <div id="editor" class="inline-flex rounded-md text-muted-foreground inset-ring inset-ring-border" hidden>
+                    <a id="open-editor" class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) sm:py-0.5"></a>
+                    <button type="button" id="editor-more" popovertarget="editor-menu" aria-label="Choose editor" class="inline-flex items-center rounded-md px-2 hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed)">
+                      <svg viewBox="0 0 8 5" width="8" height="5" fill="none" aria-hidden="true" class="stroke-current"><path d="M.5.5 4 4 7.5.5" /></svg>
+                    </button>
+                  </div>
+                  <div id="editor-menu" popover class="fixed inset-auto m-0 flex-col gap-0.5 rounded-lg bg-background p-1 text-muted-foreground shadow-lg inset-ring inset-ring-border open:flex"></div>
                 </div>
               </div>
               <dl id="doc-context" class="flex flex-wrap gap-x-8 gap-y-3">
@@ -157,9 +163,15 @@
               </div>
               </div>
             </header>
-            <details id="outline" class="group border-t border-rule pt-4 text-muted-foreground" hidden>
-              <summary class="w-fit cursor-pointer rounded-md font-medium text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">On this page</summary>
-              <ol role="list" class="mt-2 flex flex-col gap-1"></ol>
+            <details id="outline" class="group -mt-2" hidden>
+              <summary class="-ml-1 flex w-fit cursor-pointer list-none select-none items-center gap-1.5 rounded-md py-1 pr-2 pl-1 text-muted-foreground hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) group-open:text-foreground [&::-webkit-details-marker]:hidden">
+                <svg viewBox="0 0 16 16" aria-hidden="true" class="size-4 shrink-0 fill-current transition-transform duration-150 group-open:rotate-90 motion-reduce:transition-none">
+                  <path fill-rule="evenodd" d="M6.22 4.22a.75.75 0 0 1 1.06 0l3.25 3.25a.75.75 0 0 1 0 1.06l-3.25 3.25a.75.75 0 0 1-1.06-1.06L8.94 8 6.22 5.28a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd" />
+                </svg>
+                <span class="font-medium">On this page</span>
+                <span data-count class="text-faint tabular-nums"></span>
+              </summary>
+              <ol role="list" class="mt-2 ml-2.5 flex max-h-[min(24rem,50vh)] flex-col overflow-y-auto border-l border-rule"></ol>
             </details>
             <div id="content" class="prose border-t border-rule pt-6"></div>
           </article>
@@ -176,7 +188,7 @@
 
     <template id="row">
       <li>
-        <a class="flex flex-col rounded-lg px-3 py-2.5 not-data-selected:hover:bg-(--interactive-hover) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) data-selected:bg-(--interactive-pressed) sm:py-2">
+        <a class="flex flex-col rounded-lg px-3 py-2.5 not-data-selected:hover:bg-(--interactive-hover) in-data-home:h-full in-data-home:gap-2 in-data-home:rounded-xl in-data-home:p-4 in-data-home:inset-ring in-data-home:inset-ring-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) data-selected:bg-(--interactive-pressed) sm:py-2">
           <span class="flex items-baseline justify-between gap-2">
             <span data-name class="min-w-0 font-medium break-words"></span>
             <span class="flex shrink-0 items-center gap-2 self-start">
@@ -189,7 +201,7 @@
               <span data-tokens></span>
             </span>
           </span>
-          <span data-description class="line-clamp-2 text-muted-foreground"></span>
+          <span data-description class="line-clamp-2 text-muted-foreground in-data-home:line-clamp-3 in-data-home:text-pretty"></span>
         </a>
       </li>
     </template>
@@ -216,7 +228,7 @@
     </template>
 
     <template id="badge">
-      <span data-tokens class="flex items-center gap-1 rounded-sm bg-muted pr-1.5 pl-1 text-muted-foreground tabular-nums inset-ring inset-ring-border data-heavy:bg-(--interactive-pressed) data-heavy:text-foreground data-heavy:inset-ring-input">
+      <span data-tokens class="flex items-center gap-1 text-faint tabular-nums data-heavy:text-foreground">
         <svg viewBox="0 0 24 24" aria-hidden="true" class="size-3.5 shrink-0 fill-none stroke-current stroke-2 [stroke-linecap:round] [stroke-linejoin:round] sm:size-3">
           <circle cx="8" cy="8" r="6" />
           <path d="M18.09 10.37A6 6 0 1 1 10.34 18" />
@@ -231,6 +243,7 @@
     <script>/*__READER__*/</script>
     <script>
       const groups = "__DATA__";
+      const editors = "__EDITORS__";
       const $ = (id) => document.getElementById(id);
       const fmt = (n) => n.toLocaleString();
       const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
@@ -279,7 +292,7 @@
       const folders = [
         { key: 'all', label: 'All skills', short: 'All', count: total },
         ...(flagged ? [{ key: 'problems', label: 'Problems', short: 'Problems', count: flagged }] : []),
-        ...groups.map((g, gi) => ({ key: gi, label: g.label, short: g.short, kind: g.kind, count: g.skills.length, mono: true })),
+        ...groups.map((g, gi) => ({ key: gi, label: g.label, short: g.short, kind: g.kind, count: g.skills.length, mono: g.kind !== 'Plugins' })),
       ].map((f, i, all) => {
         const make = (label, extra) => {
           const b = $('folder').content.firstElementChild.cloneNode(true);
@@ -287,8 +300,10 @@
           if (f.mono) b.querySelector('[data-label]').classList.add('font-mono');
           if (extra) b.classList.add(...extra.split(' '));
           b.addEventListener('click', () => {
-            folder = f.key;
-            filter();
+            regrid(() => {
+              folder = f.key;
+              filter();
+            });
           });
           return b;
         };
@@ -325,7 +340,7 @@
           const desc = a.querySelector('[data-description]');
           if (skill.description) desc.textContent = skill.description;
           else desc.remove();
-          return { gi, skill, li, a, text: `${skill.name} ${skill.description}`.toLowerCase() };
+          return { id: `${gi}-${skill.name}`.replace(/[^\w-]/g, '_'), gi, skill, li, a, text: `${skill.name} ${skill.description}`.toLowerCase() };
         }),
       );
       const store = (key, value) => {
@@ -347,6 +362,32 @@
         store('sort', $('sort').value);
         sort();
       });
+      // On the grid, cards still on screen glide to their new spots when the folder changes; the rest fade.
+      function regrid(update) {
+        if (!document.body.hasAttribute('data-home') || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update();
+        const tag = () => {
+          for (const r of rows) {
+            const b = r.li.hidden ? null : r.a.getBoundingClientRect();
+            const on = b && b.bottom > 0 && b.top < innerHeight;
+            r.a.style.viewTransitionName = on ? `card-${r.id}` : '';
+            r.a.style.viewTransitionClass = on ? 'card' : '';
+          }
+        };
+        tag();
+        const swap = () => {
+          update();
+          tag();
+        };
+        let t;
+        try {
+          t = document.startViewTransition({ update: swap, types: ['grid'] });
+        } catch {
+          t = document.startViewTransition(swap);
+        }
+        t.finished.finally(() => {
+          for (const r of rows) r.a.style.viewTransitionName = r.a.style.viewTransitionClass = '';
+        });
+      }
       let raw = store('view') === 'raw';
 
       function filter() {
@@ -394,6 +435,7 @@
           else r.a.removeAttribute('aria-current');
         }
         $('reader').toggleAttribute('data-open', !!skill);
+        document.body.toggleAttribute('data-home', !skill);
         $('placeholder').hidden = !!skill;
         $('doc').hidden = !skill;
         document.title = skill ? `${skill.name} · Skills` : 'Skills';
@@ -404,7 +446,8 @@
         $('doc-bar-title').querySelector('[data-file]').textContent = doc.path;
         $('doc-path').textContent = skill.path;
         $('copy-path').dataset.path = skill.path;
-        $('open-editor').href = 'vscode://file' + encodeURI(`${skill.path}/${doc.path}`);
+        target = `${skill.path}/${doc.path}`;
+        pickEditor();
         for (const b of $('view').querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', (b.dataset.view === 'raw') === raw);
         $('file-picker').hidden = skill.files.length < 2;
         $('file').replaceChildren(...skill.files.map((f, i) => new Option(`${f.path} · ${approx(i ? f.body : strip(f.body))}`, f.path, false, f === doc)));
@@ -431,9 +474,11 @@
         ctx.querySelector('[data-all]').replaceChildren(badge(c.all, 'Approximate tokens if every file is read'), plural(skill.files.length, 'file'));
         const link = { gi: +gi, skill, file: doc.path };
         $('content').innerHTML = raw ? reader.raw(doc.body) : reader.render(doc.body, (url) => resolve(url, link));
-        reader.highlight($('content'));
+        // Highlighting is heavy; run it after the entrance animation so it can't drop frames.
+        setTimeout(() => reader.highlight($('content')), 360);
         const heads = raw ? [] : [...$('content').querySelectorAll(':scope > :is(h1, h2, h3)[id]')];
         $('outline').hidden = heads.length < 4;
+        $('outline').querySelector('[data-count]').textContent = heads.length;
         $('outline').querySelector('ol').replaceChildren(
           ...heads.map((h) => {
             const li = document.createElement('li');
@@ -441,7 +486,7 @@
             b.type = 'button';
             b.dataset.target = h.id;
             b.textContent = h.textContent;
-            b.className = `text-left hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${h.tagName === 'H3' ? 'pl-4' : ''}`;
+            b.className = `-ml-px w-full border-l border-transparent py-0.5 pr-2 text-left text-pretty hover:border-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${h.tagName === 'H3' ? 'pl-8 text-faint' : 'pl-4 text-muted-foreground'}`;
             li.append(b);
             return li;
           }),
@@ -455,7 +500,40 @@
         const r = rows.find((r) => r.a.hasAttribute('data-selected'));
         location.hash = hashFor(r.gi, r.skill.name, e.target.value);
       });
-      addEventListener('hashchange', route);
+      // Skip our animation when the browser already animated a swipe-back.
+      let native = false;
+      addEventListener('popstate', (e) => (native = e.hasUAVisualTransition));
+      // A card morphs into the reader (and back): the card and its title carry the shared names only in the state being
+      // captured, so each name is unique per snapshot; they are cleared once the transition ends.
+      const morph = (box, title) => {
+        box.style.viewTransitionName = 'skill';
+        title.style.viewTransitionName = 'skill-title';
+      };
+      const unmorph = () => {
+        for (const el of document.querySelectorAll('[style*="view-transition-name"]')) el.style.viewTransitionName = '';
+      };
+      addEventListener('hashchange', () => {
+        const skip = native || !document.startViewTransition;
+        native = false;
+        if (skip) return route();
+        const home = document.body.hasAttribute('data-home');
+        const leaving = rows.find((r) => r.a.hasAttribute('data-selected'));
+        const card = home && rows.find((r) => r.a.hash === location.hash);
+        const back = !home && location.hash.length < 2 && leaving;
+        if (card) morph(card.a, card.a.querySelector('[data-name]'));
+        if (back) morph(pane, $('doc-name'));
+        document
+          .startViewTransition(() => {
+            unmorph();
+            route();
+            if (card) morph(pane, $('doc-name'));
+            if (back) {
+              leaving.a.scrollIntoView({ block: 'nearest' });
+              morph(leaving.a, leaving.a.querySelector('[data-name]'));
+            }
+          })
+          .finished.finally(unmorph);
+      });
       // The compact bar slides in once the skill title scrolls under it; its bottom edge tracks reading progress.
       const pane = $('reader');
       const bar = $('doc-bar');
@@ -517,7 +595,56 @@
           $('reader').scrollTop = top;
         });
 
-      $('summary').textContent = `${plural(total, 'skill')} · ${plural(files, 'file')} · ${plural(groups.length, 'source')}`;
+      let target = '';
+      const logo = (e) =>
+        e.icons.map((src, i) => {
+          const img = new Image();
+          img.src = src;
+          img.alt = '';
+          img.className = `size-4 shrink-0 sm:size-3.5 ${e.icons.length > 1 ? (i ? 'not-dark:hidden' : 'dark:hidden') : ''}`;
+          return img;
+        });
+      function pickEditor(name) {
+        if (name) store('editor', name);
+        const e = editors.find((e) => e.name === store('editor')) ?? editors[0];
+        $('editor').hidden = !e;
+        if (!e) return;
+        $('open-editor').href = e.url + (e.url.endsWith('=') ? encodeURIComponent(target) : encodeURI(target));
+        $('open-editor').replaceChildren(...logo(e), `Open in ${e.name}`);
+        for (const b of $('editor-menu').children) b.toggleAttribute('data-selected', b.dataset.name === e.name);
+      }
+      $('editor-more').hidden = editors.length < 2;
+      $('editor-menu').replaceChildren(
+        ...editors.map((e) => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.dataset.name = e.name;
+          b.className =
+            'flex items-center gap-2 rounded-md px-2 py-1.5 text-left whitespace-nowrap not-data-selected:hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring data-selected:bg-(--interactive-pressed) data-selected:text-foreground sm:py-1';
+          b.append(...logo(e), e.name);
+          b.addEventListener('click', () => {
+            pickEditor(e.name);
+            $('editor-menu').hidePopover();
+            $('open-editor').click();
+          });
+          return b;
+        }),
+      );
+      $('editor-menu').addEventListener('beforetoggle', (e) => {
+        if (e.newState !== 'open') return;
+        const r = $('editor-more').getBoundingClientRect();
+        $('editor-menu').style.top = `${r.bottom + 4}px`;
+        $('editor-menu').style.right = `${document.documentElement.clientWidth - r.right}px`;
+      });
+
+      $('summary').replaceChildren(
+        ...[[total, 'skill'], [files, 'file'], [groups.length, 'source']].map(([n, word]) => {
+          const d = document.createElement('div');
+          d.className = 'flex flex-row-reverse gap-1';
+          d.innerHTML = `<dt class="text-faint">${word}${n === 1 ? '' : 's'}</dt><dd class="text-muted-foreground">${fmt(n)}</dd>`;
+          return d;
+        }),
+      );
 
       // Claude Code lists personal, project, and plugin skills; the listing budget is 1% of the context window, in characters.
       const claude = groups.flatMap((g) => g.skills).filter((s) => s.claude);
