@@ -7,14 +7,22 @@ import { execFile } from 'node:child_process';
 import { parseArgs } from 'node:util';
 
 type File = { path: string; body: string };
-type Skill = { name: string; description: string; whenToUse: string; manual: boolean; claude: boolean; path: string; dirs: string[]; files: File[]; problems: string[] };
+type DocumentEntry = { name: string; description: string; whenToUse: string; manual: boolean; claude: boolean; path: string; dirs: string[]; files: File[]; problems: string[] };
+type Agent = 'codex' | 'claude';
+type SkillScope = 'Personal' | 'Project' | 'Plugins';
+type Discovery = {
+  agent: Agent;
+  scope: SkillScope;
+  path: string;
+  shadowedCommands?: { name: string; path: string }[];
+};
+type Skill = DocumentEntry & { discoveries: Discovery[] };
 type CodexStatus =
   | { status: 'loaded'; order: number }
   | { status: 'truncated'; order: number; includedBytes: number }
   | { status: 'empty' | 'overridden' | 'budget-exhausted' };
-type Instruction = Skill & { scope: 'Global' | 'Project'; codex?: CodexStatus };
-type Kind = 'Personal' | 'Project' | 'Plugins' | 'Instructions';
-type Source = { dir: string; label: string; short: string; kind: Kind; prefix: string; claude: boolean };
+type Instruction = DocumentEntry & { scope: 'Global' | 'Project'; codex?: CodexStatus };
+type Source = { dir: string; label: string; short: string; kind: SkillScope; prefix: string; agent: Agent };
 type Group = Omit<Source, 'dir'> & { dir: string; skills: Skill[]; linkedFrom: Record<string, number>; broken: string[] };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -51,6 +59,8 @@ if (args.version) {
 }
 const home = os.homedir();
 const cwd = process.cwd();
+const codexHome = path.resolve(process.env.CODEX_HOME || path.join(home, '.codex'));
+const claudeHome = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'));
 const projectDirs = projectDirectories(cwd);
 function projectDirectories(start: string): string[] {
   const ancestors = [start];
@@ -72,29 +82,30 @@ const readJson = (f: string) => {
   }
 };
 
-const personal: Source[] = ['claude', 'agents', 'codex'].map((a) => {
-  const dir = path.join(home, `.${a}/skills`);
-  return { dir, label: tilde(dir), short: a, kind: 'Personal', prefix: '', claude: a === 'claude' };
+const personal = ([
+  [claudeHome, 'claude', 'claude'],
+  [path.join(home, '.agents'), 'agents', 'codex'],
+  [codexHome, 'codex', 'codex'],
+] as const).map(([root, short, agent]): Source => {
+  const dir = path.join(root, 'skills');
+  return { dir, label: tilde(dir), short, kind: 'Personal', prefix: '', agent };
 });
-const project: Source[] = [
-  { dir: path.join(cwd, '.claude/skills'), label: './.claude/skills', short: './.claude', kind: 'Project', prefix: '', claude: true },
-  ...projectDirs.map((dir): Source => {
-    const relative = path.relative(cwd, dir).split(path.sep).join('/') || '.';
-    return {
-      dir: path.join(dir, '.agents/skills'),
-      label: `${relative}/.agents/skills`,
-      short: `${relative}/.agents`,
-      kind: 'Project',
-      prefix: '',
-      claude: false,
-    };
-  }),
-];
+const project = projectDirs.flatMap((dir) => {
+  const relative = path.relative(cwd, dir).split(path.sep).join('/') || '.';
+  return ([['.claude', 'claude'], ['.agents', 'codex']] as const).map(([folder, agent]): Source => ({
+    dir: path.join(dir, folder, 'skills'),
+    label: `${relative}/${folder}/skills`,
+    short: `${relative}/${folder}`,
+    kind: 'Project',
+    prefix: '',
+    agent,
+  }));
+});
 
 // Plugin skills load as "plugin:skill" from skills/ plus any paths in the manifest's "skills" field.
 // ponytail: user-scope plugins only; add project and local scopes when someone needs them.
-const enabled = readJson(path.join(home, '.claude/settings.json'))?.enabledPlugins ?? {};
-const installed = readJson(path.join(home, '.claude/plugins/installed_plugins.json'))?.plugins ?? {};
+const enabled = readJson(path.join(claudeHome, 'settings.json'))?.enabledPlugins ?? {};
+const installed = readJson(path.join(claudeHome, 'plugins/installed_plugins.json'))?.plugins ?? {};
 const plugins: Source[] = Object.entries(installed as Record<string, { scope: string; installPath: string }[]>)
   .filter(([id]) => enabled[id] !== false)
   .flatMap(([id, installs]) => {
@@ -109,7 +120,7 @@ const plugins: Source[] = Object.entries(installed as Record<string, { scope: st
       short: name,
       kind: 'Plugins' as const,
       prefix: `${name}:`,
-      claude: true,
+      agent: 'claude' as const,
     }));
   });
 
@@ -179,18 +190,26 @@ function problems(folder: string, text: string, fm: Record<string, string>, manu
 const sources = [...personal, ...project, ...plugins];
 const groups: Group[] = [];
 const owners = new Map<string, Group>();
-for (const { dir, ...src } of sources) {
+const sourcesByRoot = new Map<string, Source[]>();
+for (const source of sources) {
+  const { dir, ...src } = source;
   if (!fs.existsSync(dir)) continue;
   const real = fs.realpathSync(dir);
-  if (owners.has(real)) continue;
+  const aliases = sourcesByRoot.get(real);
+  if (aliases) {
+    aliases.push(source);
+    continue;
+  }
+  sourcesByRoot.set(real, [source]);
   const g: Group = { ...src, dir: tilde(dir), skills: [], linkedFrom: {}, broken: [] };
   owners.set(real, g);
   groups.push(g);
 }
-const seen = new Map<string, Skill>();
+const seen = new Map<string, { skill: Skill; declaredName?: string; userInvocable: boolean }>();
 
 // Symlinked skills are listed once, under the scanned folder that holds the real files.
 for (const [realDir, group] of owners) {
+  const roots = sourcesByRoot.get(realDir)!;
   for (const n of fs.readdirSync(realDir).filter((n) => !n.startsWith('.'))) {
     const entry = path.join(realDir, n);
     if (!fs.existsSync(entry)) {
@@ -202,10 +221,18 @@ for (const [realDir, group] of owners) {
     const real = fs.realpathSync(entry);
     const owner = owners.get(path.dirname(real)) ?? group;
     if (owner !== group) owner.linkedFrom[group.dir] = (owner.linkedFrom[group.dir] ?? 0) + 1;
+    const discoveries = roots.map(({ agent, kind, dir }): Discovery => ({
+      agent,
+      scope: kind,
+      path: path.join(dir, n, 'SKILL.md'),
+    }));
+    const dirs = roots.map(({ dir }) => tilde(dir));
+    const claude = discoveries.some(({ agent }) => agent === 'claude');
     const known = seen.get(real);
     if (known) {
-      known.dirs.push(group.dir);
-      known.claude ||= group.claude;
+      known.skill.dirs.push(...dirs);
+      known.skill.discoveries.push(...discoveries);
+      known.skill.claude ||= claude;
       continue;
     }
     const text = fs.readFileSync(f, 'utf8');
@@ -217,23 +244,53 @@ for (const [realDir, group] of owners) {
       description: fm.description ?? '',
       whenToUse: fm.when_to_use ?? '',
       manual,
-      claude: group.claude,
+      claude,
       path: real,
-      dirs: [group.dir],
+      dirs,
+      discoveries,
       files,
       problems: problems(path.basename(real), text, fm, manual, real, files),
     };
-    seen.set(real, skill);
+    seen.set(real, { skill, declaredName: fm.name, userInvocable: !/^(false|no|off|0)$/i.test(fm['user-invocable'] ?? '') });
     owner.skills.push(skill);
   }
+}
+
+// Claude's bare slash commands give personal skills precedence over project skills.
+const personalCommands = new Map<string, { skill: Skill; path: string }>();
+const projectCommands: { skill: Skill; discovery: Discovery; names: string[] }[] = [];
+for (const { skill, declaredName, userInvocable } of seen.values()) {
+  if (!userInvocable) continue;
+  for (const discovery of skill.discoveries) {
+    if (discovery.agent !== 'claude' || discovery.scope === 'Plugins') continue;
+    const folder = path.basename(path.dirname(discovery.path));
+    const names = declaredName && declaredName !== folder ? [folder, declaredName] : [folder];
+    if (discovery.scope === 'Personal') {
+      for (const name of names) {
+        if (name === folder || !personalCommands.has(name)) {
+          personalCommands.set(name, { skill, path: discovery.path });
+        }
+      }
+    } else {
+      projectCommands.push({ skill, discovery, names });
+    }
+  }
+}
+for (const { skill, discovery, names } of projectCommands) {
+  const shadowedCommands = names.flatMap((name) => {
+    const personal = personalCommands.get(name);
+    return personal && personal.skill !== skill ? [{ name, path: personal.path }] : [];
+  });
+  if (!shadowedCommands.length) continue;
+  discovery.shadowedCommands = shadowedCommands;
+  for (const { name, path: winner } of shadowedCommands)
+    skill.problems.push(`Claude Code runs /${name} from your personal skill at ${tilde(winner)}, not this project copy at ${tilde(discovery.path)}.`);
 }
 
 const shown = groups.filter((g) => g.skills.length || g.broken.length);
 for (const g of shown) g.skills.sort((a, b) => a.name.localeCompare(b.name));
 
 const instructions: Instruction[] = [];
-const codexHome = path.resolve(process.env.CODEX_HOME || path.join(home, '.codex'));
-const claudeHome = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'));
 function readInstruction(dir: string, name: string, scope: Instruction['scope']): Instruction | undefined {
   const file = path.join(dir, name);
   if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return;
@@ -293,7 +350,7 @@ if (args.json) {
     if (e.code !== 'EPIPE') throw e;
     process.exit();
   });
-  const skillInventory = shown.map(({ prefix, claude, ...g }) => ({
+  const skillInventory = shown.map(({ prefix, agent, ...g }) => ({
     ...g,
     skills: g.skills.map(({ files, ...s }) => ({ ...s, files: files.map((f) => f.path) })),
   }));

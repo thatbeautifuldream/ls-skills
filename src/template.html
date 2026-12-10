@@ -142,6 +142,10 @@
                   <dd data-all class="flex items-center gap-2 text-muted-foreground tabular-nums"></dd>
                 </div>
               </dl>
+              <section id="doc-agents" class="flex flex-col gap-2" hidden>
+                <h3 class="font-medium text-balance">Agent discovery</h3>
+                <ul role="list" class="flex flex-col gap-2"></ul>
+              </section>
               <section id="doc-problems" class="flex flex-col gap-1" hidden>
                 <h3 class="font-medium text-error"></h3>
                 <ul role="list" class="flex list-disc flex-col gap-1 pl-5 text-muted-foreground text-pretty marker:text-error"></ul>
@@ -193,7 +197,7 @@
           <span class="flex items-baseline justify-between gap-2">
             <span data-name class="min-w-0 font-medium break-words"></span>
             <span class="flex shrink-0 items-center gap-2 self-start">
-              <span data-dir class="font-mono text-faint" hidden></span>
+              <span data-dir class="max-w-24 truncate font-mono text-faint" hidden></span>
               <span data-manual class="text-faint" hidden>Manual</span>
               <svg data-problem viewBox="0 0 24 24" role="img" class="size-4 shrink-0 fill-error sm:size-3.5" hidden>
                 <title></title>
@@ -203,6 +207,7 @@
             </span>
           </span>
           <span data-description class="line-clamp-2 text-muted-foreground in-data-home:mb-1 in-data-home:line-clamp-3 in-data-home:text-pretty"></span>
+          <span data-agents class="my-1 flex flex-wrap gap-1 in-data-home:my-0" hidden></span>
           <span data-instruction-status class="text-faint" hidden></span>
           <dl class="hidden gap-x-5 gap-y-1 border-t border-rule pt-3 tabular-nums in-data-home:mt-auto in-data-home:flex in-data-home:flex-wrap">
             <div class="flex gap-1.5">
@@ -281,6 +286,7 @@
       });
       const instructionGroup = groups.findIndex((g) => g.kind === 'Instructions');
       const instructionKey = (skill) => `${skill.scope}/${skill.path}/${skill.name}`;
+      const agentLabels = { codex: 'Codex', claude: 'Claude Code' };
       function instructionStatus({ codex, scope }) {
         switch (codex?.status) {
           case 'loaded': return `${scope} · Codex load order ${codex.order}`;
@@ -296,6 +302,13 @@
       const files = groups.reduce((n, g) => n + g.skills.reduce((m, s) => m + s.files.length, 0), 0);
       const hashFor = (gi, name, file) =>
         '#' + [gi, name, file === 'SKILL.md' ? null : file].filter((x) => x != null).map(encodeURIComponent).join('/');
+      const nameCounts = new Map();
+      for (const { skills } of skillGroups) {
+        for (const { name } of skills) nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+      }
+      const entryKey = (gi, skill) => gi === instructionGroup
+        ? instructionKey(skill)
+        : nameCounts.get(skill.name) > 1 ? skill.path : skill.name;
 
       const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
       const norm = (p) =>
@@ -307,7 +320,7 @@
         if (/^[a-z][\w+.-]*:/i.test(url) || url.startsWith('#')) return null;
         if (url.startsWith('/')) return 'file://' + encodeURI(url);
         const rel = norm(ctx.file.slice(0, ctx.file.lastIndexOf('/') + 1) + url.split(/[?#]/)[0]);
-        if (ctx.skill.files.some((f) => f.path === rel)) return hashFor(ctx.gi, ctx.gi === instructionGroup ? instructionKey(ctx.skill) : ctx.skill.name, rel);
+        if (ctx.skill.files.some((f) => f.path === rel)) return hashFor(ctx.gi, entryKey(ctx.gi, ctx.skill), rel);
         return 'file://' + encodeURI(`${ctx.skill.path}/${rel}`);
       }
 
@@ -351,18 +364,30 @@
         return { ...f, buttons: [side, tab] };
       });
 
-      const names = skillGroups.flatMap((g) => g.skills.map((s) => s.name));
       const rows = groups.flatMap((g, gi) =>
         g.skills.map((skill, index) => {
           const li = $('row').content.firstElementChild.cloneNode(true);
           const a = li.querySelector('a');
           const instruction = gi === instructionGroup;
-          a.href = hashFor(gi, instruction ? instructionKey(skill) : skill.name);
+          a.href = hashFor(gi, entryKey(gi, skill));
           a.querySelector('[data-name]').textContent = skill.name;
-          if (!instruction && names.indexOf(skill.name) !== names.lastIndexOf(skill.name)) {
+          if (!instruction && nameCounts.get(skill.name) > 1) {
             const dir = a.querySelector('[data-dir]');
-            dir.textContent = g.short;
+            const sameSource = g.skills.some((other) => other !== skill && other.name === skill.name);
+            dir.textContent = sameSource ? skill.path.split(/[\\/]/).at(-1) : g.short;
+            dir.title = dir.textContent;
             dir.hidden = false;
+          }
+          if (!instruction) {
+            const badges = a.querySelector('[data-agents]');
+            const agents = new Set(skill.discoveries.map(({ agent }) => agent));
+            if (agents.size === 1) {
+              const badge = document.createElement('span');
+              badge.className = 'rounded-md px-1.5 text-xs/5 text-muted-foreground inset-ring inset-ring-border';
+              badge.textContent = `${agentLabels[[...agents][0]]} only`;
+              badges.append(badge);
+            }
+            badges.hidden = agents.size !== 1;
           }
           a.querySelector('[data-manual]').hidden = !skill.manual;
           const problem = a.querySelector('[data-problem]');
@@ -486,7 +511,8 @@
       function route() {
         const [gi, name, file = 'SKILL.md'] = location.hash.slice(1).split('/').map(decodeURIComponent);
         const instruction = +gi === instructionGroup;
-        const skill = groups[gi]?.skills.find((s) => instruction ? instructionKey(s) === name || s.name === name : s.name === name);
+        const entries = groups[gi]?.skills ?? [];
+        const skill = entries.find((s) => entryKey(+gi, s) === name) ?? entries.find((s) => s.name === name);
         const doc = skill?.files.find((f) => f.path === file) ?? skill?.files[0];
         if (skill && instruction && folder !== instructionGroup) {
           folder = instructionGroup;
@@ -512,6 +538,20 @@
         $('doc-path').textContent = instruction ? target : skill.path;
         $('doc-instruction-status').hidden = !instruction;
         $('doc-instruction-status').textContent = instruction ? instructionStatus(skill) : '';
+        const discoveries = skill.discoveries ?? [];
+        const agents = $('doc-agents');
+        agents.hidden = discoveries.length < 2;
+        agents.querySelector('ul').replaceChildren(...discoveries.map(({ agent, scope, path }) => {
+          const li = document.createElement('li');
+          const label = document.createElement('p');
+          label.className = 'text-muted-foreground';
+          label.textContent = `${agentLabels[agent]} · ${scope === 'Plugins' ? 'Plugin' : scope}`;
+          const file = document.createElement('p');
+          file.className = 'break-all font-mono text-faint';
+          file.textContent = path;
+          li.append(label, file);
+          return li;
+        }));
         $('copy-path').dataset.path = instruction ? target : skill.path;
         pickEditor();
         for (const b of $('view').querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', (b.dataset.view === 'raw') === raw);
@@ -565,7 +605,7 @@
       $('q').addEventListener('input', filter);
       $('file').addEventListener('change', (e) => {
         const r = rows.find((r) => r.a.hasAttribute('data-selected'));
-        location.hash = hashFor(r.gi, r.skill.name, e.target.value);
+        location.hash = hashFor(r.gi, entryKey(r.gi, r.skill), e.target.value);
       });
       // Skip our animation when the browser already animated a swipe-back.
       let native = false;

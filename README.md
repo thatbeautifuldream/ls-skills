@@ -10,7 +10,8 @@ https://github.com/user-attachments/assets/d5bd3f63-8504-47ce-8782-3e80f7cb605a
 
 
 - Finds skills in `~/.claude`, `~/.agents`, `~/.codex`, the current project, and your Claude Code plugins.
-- Finds Codex project skills in every `.agents/skills` directory from the Git root to where you run the command.
+- Finds Codex and Claude Code project skills in `.agents/skills` and `.claude/skills` from the Git root to where you run the command.
+- Skills only one agent can discover get a “Codex only” or “Claude Code only” badge. When a skill is found through more than one path, the reader lists them. Project slash commands that Claude Code resolves to a different personal copy show up under Problems. Discovery reflects the local files scanned by the app. Live session settings and permissions can affect availability.
 - The **Instructions** tab shows your global `CLAUDE.md` and Codex’s global-to-project `AGENTS.md` chain, including overrides and skipped files. It uses `CODEX_HOME` and `CLAUDE_CONFIG_DIR` when set. Load order uses Codex defaults, including the 32 KiB project instruction budget. Custom root markers, fallback filenames, and budget settings are outside this preview.
 - Shows how much context each skill costs, and flags broken ones.
 - Reads each skill's markdown and opens it in your editor.
