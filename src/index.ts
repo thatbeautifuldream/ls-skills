@@ -7,14 +7,14 @@ import { execFile } from 'node:child_process';
 
 type File = { path: string; body: string };
 type Skill = { name: string; description: string; whenToUse: string; manual: boolean; claude: boolean; path: string; dirs: string[]; files: File[]; problems: string[] };
-type Kind = 'Personal' | 'Project' | 'Plugins';
+type Kind = 'Personal' | 'Project' | 'Plugins' | 'Instructions';
 type Source = { dir: string; label: string; short: string; kind: Kind; prefix: string; claude: boolean };
 type Group = Omit<Source, 'dir'> & { dir: string; skills: Skill[]; linkedFrom: Record<string, number>; broken: string[] };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const home = os.homedir();
 const cwd = process.cwd();
-const tilde = (p: string) => p.replace(home, '~');
+const tilde = (p: string) => p === home || p.startsWith(home + path.sep) ? '~' + p.slice(home.length) : p;
 const readJson = (f: string) => {
   try {
     return JSON.parse(fs.readFileSync(f, 'utf8'));
@@ -176,11 +176,42 @@ for (const [realDir, group] of owners) {
 const shown = groups.filter((g) => g.skills.length || g.broken.length);
 for (const g of shown) g.skills.sort((a, b) => a.name.localeCompare(b.name));
 
+const instructions: Skill[] = [];
+const codexHome = path.resolve(process.env.CODEX_HOME || path.join(home, '.codex'));
+const claudeHome = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'));
+for (const [dir, name] of [
+  [codexHome, 'AGENTS.md'],
+  [codexHome, 'AGENTS.override.md'],
+  [claudeHome, 'CLAUDE.md'],
+]) {
+  const file = path.join(dir, name);
+  if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
+  instructions.push({
+    name,
+    description: tilde(file),
+    whenToUse: '',
+    manual: false,
+    claude: false,
+    path: dir,
+    dirs: [],
+    files: [{ path: name, body: fs.readFileSync(file, 'utf8') }],
+    problems: [],
+  });
+}
+
 if (process.argv.includes('--json')) {
-  const inventory = shown.map(({ prefix, claude, ...g }) => ({
+  const skillInventory = shown.map(({ prefix, claude, ...g }) => ({
     ...g,
     skills: g.skills.map(({ files, ...s }) => ({ ...s, files: files.map((f) => f.path) })),
   }));
+  const inventory = [
+    ...skillInventory,
+    ...(instructions.length ? [{
+      kind: 'Instructions',
+      label: 'Global instructions',
+      instructions: instructions.map(({ name, path: dir }) => ({ name, path: path.join(dir, name) })),
+    }] : []),
+  ];
   await new Promise((done) => process.stdout.write(JSON.stringify(inventory, null, 2) + '\n', done));
   process.exit();
 }
@@ -189,8 +220,17 @@ const all = shown.flatMap((g) => g.skills);
 const flagged = all.filter((s) => s.problems.length).length;
 const broken = shown.reduce((n, g) => n + g.broken.length, 0);
 console.log(
-  [`${all.length} skills found`, flagged && `${flagged} with problems`, broken && `${broken} broken ${broken === 1 ? "link" : "links"}`].filter(Boolean).join(', '),
+  [`${all.length} skills found`, instructions.length && `${instructions.length} instruction ${instructions.length === 1 ? 'file' : 'files'}`, flagged && `${flagged} with problems`, broken && `${broken} broken ${broken === 1 ? "link" : "links"}`].filter(Boolean).join(', '),
 );
+
+const pageGroups = instructions.length ? [...shown, {
+  kind: 'Instructions',
+  label: 'Global instructions',
+  short: 'Instructions',
+  skills: instructions,
+  linkedFrom: {},
+  broken: [],
+}] : shown;
 
 const css = fs
   .readFileSync(path.join(here, 'styles.css'), 'utf8')
@@ -199,7 +239,7 @@ const html = fs
   .readFileSync(path.join(here, 'template.html'), 'utf8')
   .replace('/*__CSS__*/', () => css)
   .replace('/*__READER__*/', () => fs.readFileSync(path.join(here, 'reader.js'), 'utf8').replace(/<\/script/gi, '<\\/script'))
-  .replace('"__DATA__"', () => JSON.stringify(shown).replace(/</g, '\\u003c'));
+  .replace('"__DATA__"', () => JSON.stringify(pageGroups).replace(/</g, '\\u003c'));
 
 const pathDirs = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
 const exts = process.platform === 'win32' ? ['.cmd', '.exe'] : [''];

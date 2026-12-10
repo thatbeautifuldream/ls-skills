@@ -34,7 +34,7 @@
           <dl id="summary" class="flex min-w-0 gap-3 overflow-hidden border-l border-rule pl-3 whitespace-nowrap tabular-nums"></dl>
         </div>
         <div class="relative sm:w-72">
-          <label for="q" class="sr-only">Filter skills</label>
+          <label for="q" class="sr-only">Filter skills or instructions</label>
           <svg viewBox="0 0 24 24" aria-hidden="true" class="pointer-events-none absolute top-1/2 left-3 size-5 -translate-y-1/2 fill-faint sm:size-4">
             <path d="M18.031 16.617 22.314 20.9 20.9 22.314l-4.283-4.283A8.96 8.96 0 0 1 11 20c-4.968 0-9-4.032-9-9s4.032-9 9-9 9 4.032 9 9a8.96 8.96 0 0 1-1.969 5.617Zm-2.006-.742A6.98 6.98 0 0 0 18 11c0-3.868-3.133-7-7-7-3.868 0-7 3.132-7 7 0 3.867 3.132 7 7 7a6.98 6.98 0 0 0 4.875-1.975l.15-.15Z" />
           </svg>
@@ -277,7 +277,9 @@
         body: strip(skill.files[0].body),
         all: strip(skill.files[0].body) + skill.files.slice(1).map((f) => f.body).join(''),
       });
-      const total = groups.reduce((n, g) => n + g.skills.length, 0);
+      const instructionGroup = groups.findIndex((g) => g.kind === 'Instructions');
+      const skillGroups = groups.filter((g) => g.kind !== 'Instructions');
+      const total = skillGroups.reduce((n, g) => n + g.skills.length, 0);
       const files = groups.reduce((n, g) => n + g.skills.reduce((m, s) => m + s.files.length, 0), 0);
       const hashFor = (gi, name, file) =>
         '#' + [gi, name, file === 'SKILL.md' ? null : file].filter((x) => x != null).map(encodeURIComponent).join('/');
@@ -302,7 +304,13 @@
       const folders = [
         { key: 'all', label: 'All skills', short: 'All', count: total },
         ...(flagged ? [{ key: 'problems', label: 'Problems', short: 'Problems', count: flagged }] : []),
-        ...groups.map((g, gi) => ({ key: gi, label: g.label, short: g.short, kind: g.kind, count: g.skills.length, mono: g.kind !== 'Plugins' })),
+        ...(instructionGroup >= 0 ? [{
+          key: instructionGroup,
+          label: groups[instructionGroup].label,
+          short: groups[instructionGroup].short,
+          count: groups[instructionGroup].skills.length,
+        }] : []),
+        ...skillGroups.map((g, gi) => ({ key: gi, label: g.label, short: g.short, kind: g.kind, count: g.skills.length, mono: g.kind !== 'Plugins' })),
       ].map((f, i, all) => {
         const make = (label, extra) => {
           const b = $('folder').content.firstElementChild.cloneNode(true);
@@ -346,12 +354,18 @@
           const problem = a.querySelector('[data-problem]');
           problem.toggleAttribute('hidden', !skill.problems.length);
           problem.querySelector('title').textContent = plural(skill.problems.length, 'problem');
-          const b = badge(cost(skill).body, 'Approximate tokens SKILL.md adds to context when the skill is used');
+          const instruction = gi === instructionGroup;
+          const b = badge(cost(skill).body, instruction ? 'Approximate tokens in this file' : 'Approximate tokens SKILL.md adds to context when the skill is used');
           b.classList.add('in-data-home:hidden');
           a.querySelector('[data-tokens]').replaceWith(b);
           const c = cost(skill);
-          a.querySelector('[data-listing-cost]').textContent = skill.manual ? 'None' : compact(tokens(c.listing));
+          const listing = a.querySelector('[data-listing-cost]');
+          listing.textContent = skill.manual ? 'None' : compact(tokens(c.listing));
           const body = a.querySelector('[data-body-cost]');
+          if (instruction) {
+            listing.parentElement.remove();
+            body.previousElementSibling.textContent = 'Size';
+          }
           body.textContent = compact(tokens(c.body));
           body.toggleAttribute('data-heavy', tokens(c.body) >= 5000);
           const desc = a.querySelector('[data-description]');
@@ -366,7 +380,10 @@
           localStorage.setItem(key, value);
         } catch {}
       };
-      const sizes = new Map(rows.map((r) => [r.skill, { listing: cost(r.skill).listing.length, body: cost(r.skill).body.length }]));
+      const sizes = new Map(rows.map(({ gi, skill }) => {
+        const { listing, body } = cost(skill);
+        return [skill, { listing: gi === instructionGroup ? 0 : listing.length, body: body.length }];
+      }));
       function sort() {
         const by = $('sort').value;
         const byName = (x, y) => x.skill.name.localeCompare(y.skill.name) || x.gi - y.gi;
@@ -411,17 +428,19 @@
         const q = $('q').value.trim().toLowerCase();
         const counts = groups.map(() => 0);
         let flaggedShown = 0;
+        let skillsShown = 0;
         let shown = 0;
         for (const r of rows) {
           const match = r.text.includes(q);
           const bad = r.skill.problems.length > 0;
           if (match) counts[r.gi]++;
           if (match && bad) flaggedShown++;
-          r.li.hidden = !(match && (folder === 'all' || folder === r.gi || (folder === 'problems' && bad)));
+          if (match && r.gi !== instructionGroup) skillsShown++;
+          r.li.hidden = !(match && ((folder === 'all' && r.gi !== instructionGroup) || folder === r.gi || (folder === 'problems' && bad)));
           shown += !r.li.hidden;
         }
         for (const f of folders) {
-          const n = f.key === 'all' ? counts.reduce((a, b) => a + b, 0) : f.key === 'problems' ? flaggedShown : counts[f.key];
+          const n = f.key === 'all' ? skillsShown : f.key === 'problems' ? flaggedShown : counts[f.key];
           for (const b of f.buttons) {
             b.querySelector('[data-count]').textContent = fmt(q ? n : f.count);
             b.toggleAttribute('data-selected', f.key === folder);
@@ -430,21 +449,27 @@
         }
         const group = groups[folder];
         const size = folder === 'all' ? total : folder === 'problems' ? flagged : group.skills.length;
+        const item = folder === instructionGroup ? 'instruction file' : 'skill';
         const linked = group ? Object.entries(group.linkedFrom) : [];
         const broken = (folder === 'problems' ? groups : group ? [group] : []).flatMap((g) => g.broken.map((n) => `${g.label}/${n}`));
         $('list-meta').textContent = [
-          q ? `${fmt(shown)} of ${plural(size, 'skill')}` : plural(size, 'skill'),
+          q ? `${fmt(shown)} of ${plural(size, item)}` : plural(size, item),
           ...linked.map(([dir, n]) => `${fmt(n)} linked from ${dir}`),
           ...(broken.length ? [`Broken ${broken.length === 1 ? 'link' : 'links'}, pointing at nothing: ${broken.join(', ')}`] : []),
         ].join(' · ');
         $('empty').hidden = !!shown;
-        $('empty').textContent = `No skills match “${$('q').value.trim()}”.`;
+        $('empty').textContent = q ? `No ${item}s match “${$('q').value.trim()}”.` : `No ${item}s found.`;
       }
 
       function route() {
         const [gi, name, file = 'SKILL.md'] = location.hash.slice(1).split('/').map(decodeURIComponent);
         const skill = groups[gi]?.skills.find((s) => s.name === name);
         const doc = skill?.files.find((f) => f.path === file) ?? skill?.files[0];
+        const instruction = +gi === instructionGroup;
+        if (skill && instruction && folder !== instructionGroup) {
+          folder = instructionGroup;
+          filter();
+        }
         for (const r of rows) {
           const selected = r.skill === skill;
           r.a.toggleAttribute('data-selected', selected);
@@ -461,15 +486,16 @@
         $('doc-name').textContent = skill.name;
         $('doc-bar-title').querySelector('[data-name]').textContent = skill.name;
         $('doc-bar-title').querySelector('[data-file]').textContent = doc.path;
-        $('doc-path').textContent = skill.path;
-        $('copy-path').dataset.path = skill.path;
         target = `${skill.path}/${doc.path}`;
+        $('doc-path').textContent = instruction ? target : skill.path;
+        $('copy-path').dataset.path = instruction ? target : skill.path;
         pickEditor();
         for (const b of $('view').querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', (b.dataset.view === 'raw') === raw);
         $('file-picker').hidden = skill.files.length < 2;
         $('file').replaceChildren(...skill.files.map((f, i) => new Option(`${f.path} · ${approx(i ? f.body : strip(f.body))}`, f.path, false, f === doc)));
         const c = cost(skill);
         const ctx = $('doc-context');
+        ctx.hidden = instruction;
         const cut = listingText(skill).length > LISTING_CAP;
         ctx.querySelector('[data-listing]').replaceChildren(
           ...(skill.manual
