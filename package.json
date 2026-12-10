@@ -1,6 +1,6 @@
 {
   "name": "ls-skills",
-  "version": "0.0.7",
+  "version": "0.0.8",
   "description": "List the global AI agent skills installed on your system",
   "repository": {
     "type": "git",
