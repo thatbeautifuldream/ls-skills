@@ -188,7 +188,7 @@
 
     <template id="row">
       <li>
-        <a class="flex flex-col rounded-lg px-3 py-2.5 not-data-selected:hover:bg-(--interactive-hover) in-data-home:h-full in-data-home:gap-2 in-data-home:rounded-xl in-data-home:p-4 in-data-home:inset-ring in-data-home:inset-ring-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) data-selected:bg-(--interactive-pressed) sm:py-2">
+        <a class="flex flex-col rounded-lg px-3 py-2.5 not-data-selected:hover:bg-(--interactive-hover) in-data-home:h-full in-data-home:gap-2 in-data-home:rounded-xl in-data-home:p-4 sm:in-data-home:py-4 in-data-home:inset-ring in-data-home:inset-ring-border focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) data-selected:bg-(--interactive-pressed) sm:py-2">
           <span class="flex items-baseline justify-between gap-2">
             <span data-name class="min-w-0 font-medium break-words"></span>
             <span class="flex shrink-0 items-center gap-2 self-start">
@@ -201,7 +201,17 @@
               <span data-tokens></span>
             </span>
           </span>
-          <span data-description class="line-clamp-2 text-muted-foreground in-data-home:line-clamp-3 in-data-home:text-pretty"></span>
+          <span data-description class="line-clamp-2 text-muted-foreground in-data-home:mb-1 in-data-home:line-clamp-3 in-data-home:text-pretty"></span>
+          <dl class="hidden gap-x-5 gap-y-1 border-t border-rule pt-3 tabular-nums in-data-home:mt-auto in-data-home:flex in-data-home:flex-wrap">
+            <div class="flex gap-1.5">
+              <dt class="text-faint">Always loaded</dt>
+              <dd data-listing-cost class="text-muted-foreground"></dd>
+            </div>
+            <div class="flex gap-1.5">
+              <dt class="text-faint">When used</dt>
+              <dd data-body-cost class="text-muted-foreground data-heavy:text-foreground"></dd>
+            </div>
+          </dl>
         </a>
       </li>
     </template>
@@ -336,7 +346,14 @@
           const problem = a.querySelector('[data-problem]');
           problem.toggleAttribute('hidden', !skill.problems.length);
           problem.querySelector('title').textContent = plural(skill.problems.length, 'problem');
-          a.querySelector('[data-tokens]').replaceWith(badge(cost(skill).body, 'Approximate tokens SKILL.md adds to context when the skill is used'));
+          const b = badge(cost(skill).body, 'Approximate tokens SKILL.md adds to context when the skill is used');
+          b.classList.add('in-data-home:hidden');
+          a.querySelector('[data-tokens]').replaceWith(b);
+          const c = cost(skill);
+          a.querySelector('[data-listing-cost]').textContent = skill.manual ? 'None' : compact(tokens(c.listing));
+          const body = a.querySelector('[data-body-cost]');
+          body.textContent = compact(tokens(c.body));
+          body.toggleAttribute('data-heavy', tokens(c.body) >= 5000);
           const desc = a.querySelector('[data-description]');
           if (skill.description) desc.textContent = skill.description;
           else desc.remove();
