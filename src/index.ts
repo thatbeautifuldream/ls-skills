@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
+import { parseArgs } from 'node:util';
 
 type File = { path: string; body: string };
 type Skill = { name: string; description: string; whenToUse: string; manual: boolean; claude: boolean; path: string; dirs: string[]; files: File[]; problems: string[] };
@@ -12,6 +13,37 @@ type Source = { dir: string; label: string; short: string; kind: Kind; prefix: s
 type Group = Omit<Source, 'dir'> & { dir: string; skills: Skill[]; linkedFrom: Record<string, number>; broken: string[] };
 
 const here = path.dirname(fileURLToPath(import.meta.url));
+const usage = `Usage: ls-skills [options]
+
+List the AI agent skills installed on your system and open them in a local page.
+
+Options:
+  --json         Print the inventory as JSON instead of opening the page
+  --no-open      Write the page but don't open it
+  -v, --version  Print the version
+  -h, --help     Print this help`;
+let args;
+try {
+  args = parseArgs({
+    options: {
+      json: { type: 'boolean' },
+      'no-open': { type: 'boolean' },
+      version: { type: 'boolean', short: 'v' },
+      help: { type: 'boolean', short: 'h' },
+    },
+  }).values;
+} catch (e) {
+  console.error(`ls-skills: ${(e as Error).message}\n\n${usage}`);
+  process.exit(1);
+}
+if (args.help) {
+  console.log(usage);
+  process.exit();
+}
+if (args.version) {
+  console.log(JSON.parse(fs.readFileSync(path.join(here, '../package.json'), 'utf8')).version);
+  process.exit();
+}
 const home = os.homedir();
 const cwd = process.cwd();
 const tilde = (p: string) => p === home || p.startsWith(home + path.sep) ? '~' + p.slice(home.length) : p;
@@ -199,7 +231,11 @@ for (const [dir, name] of [
   });
 }
 
-if (process.argv.includes('--json')) {
+if (args.json) {
+  process.stdout.on('error', (e: NodeJS.ErrnoException) => {
+    if (e.code !== 'EPIPE') throw e;
+    process.exit();
+  });
   const skillInventory = shown.map(({ prefix, claude, ...g }) => ({
     ...g,
     skills: g.skills.map(({ files, ...s }) => ({ ...s, files: files.map((f) => f.path) })),
@@ -272,5 +308,6 @@ const page = html.replace('"__EDITORS__"', () => JSON.stringify(editors));
 const out = path.join(os.tmpdir(), 'ls-skills.html');
 fs.writeFileSync(out, page);
 console.log(out);
+if (args['no-open']) process.exit();
 const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
 execFile(opener, [out]);
