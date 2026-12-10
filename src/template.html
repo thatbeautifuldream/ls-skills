@@ -65,7 +65,7 @@
           <div data-budget-host class="border-b border-rule px-4 py-3 xl:hidden"></div>
           <div class="flex items-start justify-between gap-3 px-4 pt-3 pb-1 in-data-home:pt-4 in-data-home:pb-0 @2xl:in-data-home:px-6">
             <p id="list-meta" class="min-w-0 text-faint tabular-nums"></p>
-            <div class="inline-grid shrink-0 grid-cols-[1fr_--spacing(6)]">
+            <div id="sort-control" class="inline-grid shrink-0 grid-cols-[1fr_--spacing(6)]">
               <label for="sort" class="sr-only">Sort</label>
               <select id="sort" name="sort" class="col-span-full row-start-1 appearance-none rounded-md bg-background py-0.5 pr-6 pl-2 text-muted-foreground inset-ring inset-ring-border hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-1 focus-visible:outline-ring">
                 <option value="name">By name</option>
@@ -116,6 +116,7 @@
               <div>
                 <h2 id="doc-name" class="w-fit text-xl font-medium text-pretty break-words"></h2>
                 <p id="doc-path" class="font-mono text-faint break-all"></p>
+                <p id="doc-instruction-status" class="text-muted-foreground" hidden></p>
                 <div class="mt-2 flex flex-wrap gap-2">
                   <button type="button" id="copy-path" class="inline-flex items-center rounded-md px-2 py-1 text-muted-foreground inset-ring inset-ring-border hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) sm:py-0.5">Copy path</button>
                   <div id="editor" class="inline-flex rounded-md text-muted-foreground inset-ring inset-ring-border" hidden>
@@ -202,6 +203,7 @@
             </span>
           </span>
           <span data-description class="line-clamp-2 text-muted-foreground in-data-home:mb-1 in-data-home:line-clamp-3 in-data-home:text-pretty"></span>
+          <span data-instruction-status class="text-faint" hidden></span>
           <dl class="hidden gap-x-5 gap-y-1 border-t border-rule pt-3 tabular-nums in-data-home:mt-auto in-data-home:flex in-data-home:flex-wrap">
             <div class="flex gap-1.5">
               <dt class="text-faint">Always loaded</dt>
@@ -278,6 +280,17 @@
         all: strip(skill.files[0].body) + skill.files.slice(1).map((f) => f.body).join(''),
       });
       const instructionGroup = groups.findIndex((g) => g.kind === 'Instructions');
+      const instructionKey = (skill) => `${skill.scope}/${skill.path}/${skill.name}`;
+      function instructionStatus({ codex, scope }) {
+        switch (codex?.status) {
+          case 'loaded': return `${scope} · Codex load order ${codex.order}`;
+          case 'truncated': return `${scope} · Codex load order ${codex.order} · First ${fmt(codex.includedBytes)} bytes`;
+          case 'overridden': return `${scope} · Superseded by AGENTS.override.md`;
+          case 'empty': return `${scope} · Skipped because the file is empty`;
+          case 'budget-exhausted': return `${scope} · Skipped because the project instruction budget is exhausted`;
+          default: return scope;
+        }
+      }
       const skillGroups = groups.filter((g) => g.kind !== 'Instructions');
       const total = skillGroups.reduce((n, g) => n + g.skills.length, 0);
       const files = groups.reduce((n, g) => n + g.skills.reduce((m, s) => m + s.files.length, 0), 0);
@@ -294,7 +307,7 @@
         if (/^[a-z][\w+.-]*:/i.test(url) || url.startsWith('#')) return null;
         if (url.startsWith('/')) return 'file://' + encodeURI(url);
         const rel = norm(ctx.file.slice(0, ctx.file.lastIndexOf('/') + 1) + url.split(/[?#]/)[0]);
-        if (ctx.skill.files.some((f) => f.path === rel)) return hashFor(ctx.gi, ctx.skill.name, rel);
+        if (ctx.skill.files.some((f) => f.path === rel)) return hashFor(ctx.gi, ctx.gi === instructionGroup ? instructionKey(ctx.skill) : ctx.skill.name, rel);
         return 'file://' + encodeURI(`${ctx.skill.path}/${rel}`);
       }
 
@@ -338,14 +351,15 @@
         return { ...f, buttons: [side, tab] };
       });
 
-      const names = groups.flatMap((g) => g.skills.map((s) => s.name));
+      const names = skillGroups.flatMap((g) => g.skills.map((s) => s.name));
       const rows = groups.flatMap((g, gi) =>
-        g.skills.map((skill) => {
+        g.skills.map((skill, index) => {
           const li = $('row').content.firstElementChild.cloneNode(true);
           const a = li.querySelector('a');
-          a.href = hashFor(gi, skill.name);
+          const instruction = gi === instructionGroup;
+          a.href = hashFor(gi, instruction ? instructionKey(skill) : skill.name);
           a.querySelector('[data-name]').textContent = skill.name;
-          if (names.indexOf(skill.name) !== names.lastIndexOf(skill.name)) {
+          if (!instruction && names.indexOf(skill.name) !== names.lastIndexOf(skill.name)) {
             const dir = a.querySelector('[data-dir]');
             dir.textContent = g.short;
             dir.hidden = false;
@@ -354,7 +368,6 @@
           const problem = a.querySelector('[data-problem]');
           problem.toggleAttribute('hidden', !skill.problems.length);
           problem.querySelector('title').textContent = plural(skill.problems.length, 'problem');
-          const instruction = gi === instructionGroup;
           const b = badge(cost(skill).body, instruction ? 'Approximate tokens in this file' : 'Approximate tokens SKILL.md adds to context when the skill is used');
           b.classList.add('in-data-home:hidden');
           a.querySelector('[data-tokens]').replaceWith(b);
@@ -365,13 +378,16 @@
           if (instruction) {
             listing.parentElement.remove();
             body.previousElementSibling.textContent = 'Size';
+            const status = a.querySelector('[data-instruction-status]');
+            status.textContent = instructionStatus(skill);
+            status.hidden = false;
           }
           body.textContent = compact(tokens(c.body));
           body.toggleAttribute('data-heavy', tokens(c.body) >= 5000);
           const desc = a.querySelector('[data-description]');
           if (skill.description) desc.textContent = skill.description;
           else desc.remove();
-          return { id: `${gi}-${skill.name}`.replace(/[^\w-]/g, '_'), gi, skill, li, a, text: `${skill.name} ${skill.description}`.toLowerCase() };
+          return { id: `${gi}-${index}`, index, gi, skill, li, a, text: `${skill.name} ${skill.description}`.toLowerCase() };
         }),
       );
       const store = (key, value) => {
@@ -387,7 +403,11 @@
       function sort() {
         const by = $('sort').value;
         const byName = (x, y) => x.skill.name.localeCompare(y.skill.name) || x.gi - y.gi;
-        rows.sort(by === 'name' ? byName : (x, y) => sizes.get(y.skill)[by] - sizes.get(x.skill)[by] || byName(x, y));
+        rows.sort((x, y) => {
+          if (x.gi === instructionGroup) return y.gi === instructionGroup ? x.index - y.index : 1;
+          if (y.gi === instructionGroup) return -1;
+          return by === 'name' ? byName(x, y) : sizes.get(y.skill)[by] - sizes.get(x.skill)[by] || byName(x, y);
+        });
         $('list').append(...rows.map((r) => r.li));
       }
       if (['listing', 'body'].includes(store('sort'))) $('sort').value = store('sort');
@@ -450,10 +470,12 @@
         const group = groups[folder];
         const size = folder === 'all' ? total : folder === 'problems' ? flagged : group.skills.length;
         const item = folder === instructionGroup ? 'instruction file' : 'skill';
+        $('sort-control').hidden = folder === instructionGroup;
         const linked = group ? Object.entries(group.linkedFrom) : [];
         const broken = (folder === 'problems' ? groups : group ? [group] : []).flatMap((g) => g.broken.map((n) => `${g.label}/${n}`));
         $('list-meta').textContent = [
           q ? `${fmt(shown)} of ${plural(size, item)}` : plural(size, item),
+          ...(folder === instructionGroup && group.skills.some((s) => s.codex) ? ['Codex load order uses default settings'] : []),
           ...linked.map(([dir, n]) => `${fmt(n)} linked from ${dir}`),
           ...(broken.length ? [`Broken ${broken.length === 1 ? 'link' : 'links'}, pointing at nothing: ${broken.join(', ')}`] : []),
         ].join(' · ');
@@ -463,9 +485,9 @@
 
       function route() {
         const [gi, name, file = 'SKILL.md'] = location.hash.slice(1).split('/').map(decodeURIComponent);
-        const skill = groups[gi]?.skills.find((s) => s.name === name);
-        const doc = skill?.files.find((f) => f.path === file) ?? skill?.files[0];
         const instruction = +gi === instructionGroup;
+        const skill = groups[gi]?.skills.find((s) => instruction ? instructionKey(s) === name || s.name === name : s.name === name);
+        const doc = skill?.files.find((f) => f.path === file) ?? skill?.files[0];
         if (skill && instruction && folder !== instructionGroup) {
           folder = instructionGroup;
           filter();
@@ -488,6 +510,8 @@
         $('doc-bar-title').querySelector('[data-file]').textContent = doc.path;
         target = `${skill.path}/${doc.path}`;
         $('doc-path').textContent = instruction ? target : skill.path;
+        $('doc-instruction-status').hidden = !instruction;
+        $('doc-instruction-status').textContent = instruction ? instructionStatus(skill) : '';
         $('copy-path').dataset.path = instruction ? target : skill.path;
         pickEditor();
         for (const b of $('view').querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', (b.dataset.view === 'raw') === raw);

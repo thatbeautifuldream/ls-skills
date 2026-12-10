@@ -8,6 +8,11 @@ import { parseArgs } from 'node:util';
 
 type File = { path: string; body: string };
 type Skill = { name: string; description: string; whenToUse: string; manual: boolean; claude: boolean; path: string; dirs: string[]; files: File[]; problems: string[] };
+type CodexStatus =
+  | { status: 'loaded'; order: number }
+  | { status: 'truncated'; order: number; includedBytes: number }
+  | { status: 'empty' | 'overridden' | 'budget-exhausted' };
+type Instruction = Skill & { scope: 'Global' | 'Project'; codex?: CodexStatus };
 type Kind = 'Personal' | 'Project' | 'Plugins' | 'Instructions';
 type Source = { dir: string; label: string; short: string; kind: Kind; prefix: string; claude: boolean };
 type Group = Omit<Source, 'dir'> & { dir: string; skills: Skill[]; linkedFrom: Record<string, number>; broken: string[] };
@@ -46,6 +51,18 @@ if (args.version) {
 }
 const home = os.homedir();
 const cwd = process.cwd();
+const projectDirs = projectDirectories(cwd);
+function projectDirectories(start: string): string[] {
+  const ancestors = [start];
+  let dir = start;
+  while (!fs.existsSync(path.join(dir, '.git'))) {
+    const parent = path.dirname(dir);
+    if (parent === dir) return [start];
+    ancestors.push(parent);
+    dir = parent;
+  }
+  return ancestors.reverse();
+}
 const tilde = (p: string) => p === home || p.startsWith(home + path.sep) ? '~' + p.slice(home.length) : p;
 const readJson = (f: string) => {
   try {
@@ -59,14 +76,20 @@ const personal: Source[] = ['claude', 'agents', 'codex'].map((a) => {
   const dir = path.join(home, `.${a}/skills`);
   return { dir, label: tilde(dir), short: a, kind: 'Personal', prefix: '', claude: a === 'claude' };
 });
-const project: Source[] = ['claude', 'agents'].map((a) => ({
-  dir: path.join(cwd, `.${a}/skills`),
-  label: `./.${a}/skills`,
-  short: `./.${a}`,
-  kind: 'Project',
-  prefix: '',
-  claude: a === 'claude',
-}));
+const project: Source[] = [
+  { dir: path.join(cwd, '.claude/skills'), label: './.claude/skills', short: './.claude', kind: 'Project', prefix: '', claude: true },
+  ...projectDirs.map((dir): Source => {
+    const relative = path.relative(cwd, dir).split(path.sep).join('/') || '.';
+    return {
+      dir: path.join(dir, '.agents/skills'),
+      label: `${relative}/.agents/skills`,
+      short: `${relative}/.agents`,
+      kind: 'Project',
+      prefix: '',
+      claude: false,
+    };
+  }),
+];
 
 // Plugin skills load as "plugin:skill" from skills/ plus any paths in the manifest's "skills" field.
 // ponytail: user-scope plugins only; add project and local scopes when someone needs them.
@@ -208,19 +231,16 @@ for (const [realDir, group] of owners) {
 const shown = groups.filter((g) => g.skills.length || g.broken.length);
 for (const g of shown) g.skills.sort((a, b) => a.name.localeCompare(b.name));
 
-const instructions: Skill[] = [];
+const instructions: Instruction[] = [];
 const codexHome = path.resolve(process.env.CODEX_HOME || path.join(home, '.codex'));
 const claudeHome = path.resolve(process.env.CLAUDE_CONFIG_DIR || path.join(home, '.claude'));
-for (const [dir, name] of [
-  [codexHome, 'AGENTS.md'],
-  [codexHome, 'AGENTS.override.md'],
-  [claudeHome, 'CLAUDE.md'],
-]) {
+function readInstruction(dir: string, name: string, scope: Instruction['scope']): Instruction | undefined {
   const file = path.join(dir, name);
-  if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) continue;
-  instructions.push({
+  if (!fs.statSync(file, { throwIfNoEntry: false })?.isFile()) return;
+  return {
     name,
     description: tilde(file),
+    scope,
     whenToUse: '',
     manual: false,
     claude: false,
@@ -228,8 +248,45 @@ for (const [dir, name] of [
     dirs: [],
     files: [{ path: name, body: fs.readFileSync(file, 'utf8') }],
     problems: [],
-  });
+  };
 }
+
+let order = 0;
+let projectBytesRemaining = 32 * 1024;
+for (const [dir, scope] of [[codexHome, 'Global'], ...projectDirs.map((dir) => [dir, 'Project'] as const)] as const) {
+  let selected = false;
+  for (const name of ['AGENTS.override.md', 'AGENTS.md']) {
+    const doc = readInstruction(dir, name, scope);
+    if (!doc) continue;
+    const body = doc.files[0].body;
+    if (selected) {
+      doc.codex = { status: 'overridden' };
+    } else if (!body.trim()) {
+      doc.codex = { status: 'empty' };
+      // For project files, Codex selects the filename before reading its contents.
+      selected = scope === 'Project';
+    } else {
+      selected = true;
+      const bytes = Buffer.byteLength(body);
+      if (scope === 'Global') {
+        doc.codex = { status: 'loaded', order: ++order };
+      } else if (!projectBytesRemaining) {
+        doc.codex = { status: 'budget-exhausted' };
+      } else {
+        const includedBytes = Math.min(bytes, projectBytesRemaining);
+        projectBytesRemaining -= includedBytes;
+        doc.codex = includedBytes < bytes
+          ? { status: 'truncated', order: ++order, includedBytes }
+          : { status: 'loaded', order: ++order };
+      }
+    }
+    instructions.push(doc);
+  }
+}
+const claudeInstructions = readInstruction(claudeHome, 'CLAUDE.md', 'Global');
+if (claudeInstructions) instructions.push(claudeInstructions);
+
+const instructionLabel = 'Instructions';
 
 if (args.json) {
   process.stdout.on('error', (e: NodeJS.ErrnoException) => {
@@ -244,8 +301,8 @@ if (args.json) {
     ...skillInventory,
     ...(instructions.length ? [{
       kind: 'Instructions',
-      label: 'Global instructions',
-      instructions: instructions.map(({ name, path: dir }) => ({ name, path: path.join(dir, name) })),
+      label: instructionLabel,
+      instructions: instructions.map(({ name, path: dir, scope, codex }) => ({ name, path: path.join(dir, name), scope, codex })),
     }] : []),
   ];
   await new Promise((done) => process.stdout.write(JSON.stringify(inventory, null, 2) + '\n', done));
@@ -261,8 +318,8 @@ console.log(
 
 const pageGroups = instructions.length ? [...shown, {
   kind: 'Instructions',
-  label: 'Global instructions',
-  short: 'Instructions',
+  label: instructionLabel,
+  short: instructionLabel,
   skills: instructions,
   linkedFrom: {},
   broken: [],
