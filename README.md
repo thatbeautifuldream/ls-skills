@@ -6,7 +6,7 @@ See every AI agent skill on your machine in one local page.
 npx ls-skills
 ```
 
-[![ls-skills on desktop and mobile: a grid of skill cards and a skill open in the reader. Click to watch the video.](https://raw.githubusercontent.com/thatbeautifuldream/ls-skills/main/.github/ls-skills.webp)](https://github.com/thatbeautifuldream/ls-skills/blob/main/.github/ls-skills.webm)
+https://raw.githubusercontent.com/thatbeautifuldream/ls-skills/main/.github/ls-skills.webm
 
 - Finds skills in `~/.claude`, `~/.agents`, `~/.codex`, the current project, and your Claude Code plugins.
 - Shows how much context each skill costs, and flags broken ones.
