@@ -116,7 +116,7 @@
             <header class="flex flex-col gap-4">
               <div>
                 <h2 id="doc-name" class="w-fit text-xl font-medium text-pretty break-words"></h2>
-                <p id="doc-path" class="font-mono text-faint break-all"></p>
+                <p id="doc-path" class="font-mono text-faint wrap-anywhere"></p>
                 <p id="doc-instruction-status" class="text-muted-foreground" hidden></p>
                 <div class="mt-2 flex flex-wrap gap-2">
                   <button type="button" id="copy-path" class="inline-flex items-center rounded-md px-2 py-1 text-muted-foreground inset-ring inset-ring-border hover:bg-(--interactive-hover) hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:bg-(--interactive-pressed) sm:py-0.5">Copy path</button>
@@ -577,7 +577,7 @@
         $('doc-bar-title').querySelector('[data-name]').textContent = skill.name;
         $('doc-bar-title').querySelector('[data-file]').textContent = doc.path;
         target = `${skill.path}/${doc.path}`;
-        $('doc-path').textContent = instruction ? target : skill.path;
+        $('doc-path').replaceChildren(...(instruction ? target : skill.path).split(/(?<=\/)/).flatMap((part) => [part, document.createElement('wbr')]));
         $('doc-instruction-status').hidden = !instruction;
         $('doc-instruction-status').textContent = instruction ? instructionStatus(skill) : '';
         const discoveries = skill.discoveries ?? [];

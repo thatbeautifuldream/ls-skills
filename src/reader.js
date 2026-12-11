@@ -37,6 +37,8 @@ rules.fence = (tokens, i) => {
   const label = lang ? `<span>${escape(lang)}</span>` : '<span></span>';
   return `<div data-code>${label}<button type="button" data-copy>Copy</button><pre><code data-lang="${escape(lang.toLowerCase())}">${escape(tokens[i].content)}</code></pre></div>`;
 };
+rules.table_open = () => '<div data-table><table>';
+rules.table_close = () => '</table></div>';
 rules.code_block = (tokens, i) => `<div data-code><span></span><button type="button" data-copy>Copy</button><pre><code>${escape(tokens[i].content)}</code></pre></div>`;
 
 // Simple YAML frontmatter: top-level keys, with folded or indented continuation lines joined.

@@ -158,6 +158,7 @@
       font-size: 0.875em;
       line-height: 1.6;
     }
+    & :where(th, td) a,
     & :where(th, td) code {
       overflow-wrap: normal;
     }
@@ -177,6 +178,9 @@
     }
     & [data-table] {
       overflow-x: auto;
+    }
+    & [data-frontmatter] td {
+      overflow-wrap: anywhere;
     }
     & table {
       width: 100%;
