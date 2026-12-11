@@ -154,6 +154,7 @@ function markdown(dir: string): File[] {
 }
 
 const LISTING_CAP = 1536;
+const REPORT_URL = 'https://ls-skills-internals.milind.app/report';
 const fmt = (n: number) => n.toLocaleString('en');
 
 // Relative links in a skill's markdown that point at files that are not there.
@@ -467,6 +468,9 @@ const css = fs
   .replace(/url\(["']?fonts\/([^"')]+)["']?\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(here, 'fonts', f)).toString('base64')})`);
 const html = fs
   .readFileSync(path.join(here, 'template.html'), 'utf8')
+  .replace('"__REPORT_URL__"', () => JSON.stringify(REPORT_URL))
+  .replace('"__VERSION__"', () => JSON.stringify(JSON.parse(fs.readFileSync(path.join(here, '../package.json'), 'utf8')).version))
+  .replace('"__RUNTIME__"', () => JSON.stringify(`${process.platform} · node ${process.versions.node}`))
   .replace('/*__CSS__*/', () => css)
   .replace('/*__READER__*/', () => fs.readFileSync(path.join(here, 'reader.js'), 'utf8').replace(/<\/script/gi, '<\\/script'))
   .replace('__TEXTS__', () => zlib.gzipSync(JSON.stringify(texts)).toString('base64'))

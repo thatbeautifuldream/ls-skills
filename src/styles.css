@@ -19,6 +19,12 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@layer base {
+  :is(button, select):not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 :root {
   --palette-near-black: #111;
   --palette-warm-white: #fdfdfc;
@@ -433,6 +439,39 @@
       opacity: 0;
       scale: 0.97;
     }
+  }
+}
+
+/* Only opacity and scale animate, so opening the dialog never re-lays out or snapshots the page. */
+#report,
+#report::backdrop {
+  transition:
+    opacity 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    scale 150ms cubic-bezier(0.23, 1, 0.32, 1),
+    display 150ms allow-discrete,
+    overlay 150ms allow-discrete;
+}
+#report:not([open]) {
+  scale: 0.97;
+}
+#report:not([open]),
+#report:not([open])::backdrop {
+  opacity: 0;
+  transition-duration: 100ms;
+}
+@starting-style {
+  #report[open] {
+    opacity: 0;
+    scale: 0.97;
+  }
+  #report[open]::backdrop {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #report,
+  #report::backdrop {
+    transition: none;
   }
 }
 
