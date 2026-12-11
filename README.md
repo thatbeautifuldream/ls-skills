@@ -6,7 +6,7 @@ See every AI agent skill on your machine in one local page.
 npx ls-skills
 ```
 
-https://github.com/user-attachments/assets/d5bd3f63-8504-47ce-8782-3e80f7cb605a
+https://github.com/user-attachments/assets/3b98643d-af6a-47f8-837c-e19534763560
 
 
 - Finds skills in `~/.claude`, `~/.agents`, `~/.codex`, the current project, and your Claude Code plugins.
