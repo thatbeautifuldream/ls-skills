@@ -17,7 +17,7 @@
     "node": ">=18.17"
   },
   "scripts": {
-    "build": "tailwindcss -i src/styles.css -o dist/styles.css --minify && tsc && esbuild src/reader.js --bundle --minify --format=iife --global-name=reader --target=es2022 --outfile=dist/reader.js && cp -R src/template.html src/fonts src/icons dist/",
+    "build": "tailwindcss -i src/styles.css -o dist/styles.css --minify && tsc --noEmit && esbuild src/index.ts --bundle --platform=node --format=esm --target=node18 --outfile=dist/index.js && esbuild src/reader.js --bundle --minify --format=iife --global-name=reader --target=es2022 --outfile=dist/reader.js && cp -R src/template.html src/fonts src/icons dist/",
     "dev": "npm run build && node dist/index.js",
     "prepublishOnly": "npm run build"
   },
@@ -41,6 +41,7 @@
     "markdown-it-task-lists": "^2.1.1",
     "shiki": "^4.6.1",
     "tailwindcss": "^4.3.5",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "uqr": "^0.1.3"
   }
 }

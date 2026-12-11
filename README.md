@@ -20,6 +20,8 @@ https://github.com/user-attachments/assets/3b98643d-af6a-47f8-837c-e19534763560
 
 Want JSON instead? Run `npx ls-skills --json`. The inventory includes instruction paths, scopes, and Codex load status when applicable. Add `--no-open` to write the page without opening it, or see `--help` for the rest.
 
+To open the page on your phone or another computer, run `npx ls-skills --share`. It serves the page on your local network and prints a QR code in the terminal. Both devices need to be on the same network, and the link stops working when you press Ctrl+C.
+
 Needs Node.js 18.17 or later.
 
 ## Development

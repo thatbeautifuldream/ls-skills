@@ -5,6 +5,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFile } from 'node:child_process';
 import { parseArgs } from 'node:util';
+import http from 'node:http';
+import zlib from 'node:zlib';
+import { randomBytes } from 'node:crypto';
+import type { AddressInfo } from 'node:net';
+import { renderUnicodeCompact } from 'uqr';
 
 type File = { path: string; body: string };
 type DocumentEntry = { name: string; description: string; whenToUse: string; manual: boolean; claude: boolean; path: string; dirs: string[]; files: File[]; problems: string[] };
@@ -34,6 +39,7 @@ List the AI agent skills installed on your system and open them in a local page.
 Options:
   --json         Print the inventory as JSON instead of opening the page
   --no-open      Write the page but don't open it
+  --share        Serve the page on your network and print a QR code to open it on another device
   -v, --version  Print the version
   -h, --help     Print this help`;
 let args;
@@ -42,6 +48,7 @@ try {
     options: {
       json: { type: 'boolean' },
       'no-open': { type: 'boolean' },
+      share: { type: 'boolean' },
       version: { type: 'boolean', short: 'v' },
       help: { type: 'boolean', short: 'h' },
     },
@@ -472,13 +479,31 @@ const editors = (
     url,
     icons: icons.map((i) => `data:image/svg+xml;base64,${fs.readFileSync(path.join(here, 'icons', `${i}.svg`)).toString('base64')}`),
   }));
-const page = html
-  .replace('"__EDITORS__"', () => JSON.stringify(editors))
-  .replace('"__HISTORY_SINCE__"', () => JSON.stringify(historySince ? new Date(historySince).toISOString() : null));
+const page = html.replace('"__HISTORY_SINCE__"', () => JSON.stringify(historySince ? new Date(historySince).toISOString() : null));
 
 const out = path.join(os.tmpdir(), 'ls-skills.html');
-fs.writeFileSync(out, page);
+fs.writeFileSync(out, page.replace('"__EDITORS__"', () => JSON.stringify(editors)));
 console.log(out);
-if (args['no-open']) process.exit();
-const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
-execFile(opener, [out]);
+if (!args['no-open']) execFile(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open', [out]);
+
+if (args.share) {
+  // ponytail: first external IPv4 wins, so a VPN interface can shadow Wi-Fi; add --host if that bites.
+  const ip = Object.values(os.networkInterfaces())
+    .flat()
+    .find((i) => i?.family === 'IPv4' && !i.internal)?.address;
+  if (!ip) {
+    console.error('ls-skills: no network connection to share on');
+    process.exit(1);
+  }
+  const token = randomBytes(12).toString('base64url');
+  const body = zlib.gzipSync(page.replace('"__EDITORS__"', '[]'));
+  const server = http
+    .createServer((req, res) => {
+      if (req.url !== `/${token}`) return res.writeHead(404).end();
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'content-encoding': 'gzip', 'cache-control': 'no-store' }).end(body);
+    })
+    .listen(0, ip, () => {
+      const url = `http://${ip}:${(server.address() as AddressInfo).port}/${token}`;
+      console.log(`\n${renderUnicodeCompact(url)}\n\nScan to open on a device on the same network:\n${url}\n\nPress Ctrl+C to stop sharing.`);
+    });
+}
