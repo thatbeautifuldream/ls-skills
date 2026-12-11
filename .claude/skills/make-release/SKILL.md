@@ -21,7 +21,11 @@ Stop and report if any check fails.
 
 Use the bump the user asked for. Otherwise use `patch`. List the commits since the last tag with `git log --oneline $(git describe --tags --abbrev=0)..HEAD`. If they include a `feat:` commit, suggest `minor`, and confirm before continuing.
 
-## 3. Tag and push
+## 3. Update the changelog
+
+Add a section for the new version at the top of `CHANGELOG.md`, below the intro, in the same format as the others: a heading that links to the GitHub release for the tag, then the date. Group the changes under `Added`, `Changed`, `Fixed`, or `Performance`, written for people who use ls-skills. Leave out `docs:`, `ci:`, and `chore:` commits that don't change the tool. Commit it with `docs: update changelog for <version>` and push it before tagging, so the release includes it.
+
+## 4. Tag and push
 
 ```sh
 npm version <patch|minor|major> -m "chore: release %s"
@@ -36,7 +40,7 @@ If the push is rejected over SSH, push over HTTPS with the GitHub CLI's credenti
 git -c credential.helper= -c 'credential.helper=!gh auth git-credential' push --follow-tags
 ```
 
-## 4. Confirm the publish
+## 5. Confirm the publish
 
 - Find the run with `gh run list --workflow publish.yml --limit 1`. Report its URL and result.
 - If it fails, read `gh run view <id> --log-failed`. Report the cause. Don't retag or force-push. A version that already reached npm can't be published again, so fix forward with a new bump.
