@@ -1,0 +1,34 @@
+name: traffic
+
+on:
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: traffic
+      - env:
+          GH_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
+        run: |
+          for kind in views clones; do
+            gh api "repos/$GITHUB_REPOSITORY/traffic/$kind" --jq ".$kind" > new.json
+            jq -s 'add | map({(.timestamp): .}) | add // {} | [.[]] | sort_by(.timestamp)' "$kind.json" new.json > merged.json
+            mv merged.json "$kind.json"
+          done
+          rm new.json
+          mkdir -p referrers
+          gh api "repos/$GITHUB_REPOSITORY/traffic/popular/referrers" > "referrers/$(date -u +%F).json"
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "chore: archive traffic" || exit 0
+          git push
