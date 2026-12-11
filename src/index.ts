@@ -84,12 +84,12 @@ const readJson = (f: string) => {
 };
 
 const personal = ([
-  [claudeHome, 'claude', 'claude'],
-  [path.join(home, '.agents'), 'agents', 'codex'],
-  [codexHome, 'codex', 'codex'],
-] as const).map(([root, short, agent]): Source => {
+  [claudeHome, 'claude'],
+  [path.join(home, '.agents'), 'codex'],
+  [codexHome, 'codex'],
+] as const).map(([root, agent]): Source => {
   const dir = path.join(root, 'skills');
-  return { dir, label: tilde(dir), short, kind: 'Personal', prefix: '', agent };
+  return { dir, label: tilde(dir), short: tilde(root), kind: 'Personal', prefix: '', agent };
 });
 const project = projectDirs.flatMap((dir) => {
   const relative = path.relative(cwd, dir).split(path.sep).join('/') || '.';

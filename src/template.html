@@ -350,12 +350,21 @@
         `${compact(unusedListing)} characters of listing`,
       ].join(' · ');
 
-      const flagged = groups.reduce((n, g) => n + g.skills.filter((s) => s.problems.length).length, 0);
-      const neverUsed = skillGroups.reduce((n, g) => n + g.skills.filter(unused).length, 0);
+      const onlyAgent = (agent) => (skill) => {
+        const agents = new Set(skill.discoveries.map((d) => d.agent));
+        return agents.size === 1 && agents.has(agent);
+      };
+      const smart = [
+        { key: 'problems', label: 'Problems', test: (s) => s.problems.length > 0 },
+        { key: 'unused', label: 'Never used', test: unused },
+        { key: 'claude-only', label: 'Claude Code only', test: onlyAgent('claude') },
+        { key: 'codex-only', label: 'Codex only', test: onlyAgent('codex') },
+      ]
+        .map((f) => ({ ...f, short: f.label, count: skillGroups.reduce((n, g) => n + g.skills.filter(f.test).length, 0) }))
+        .filter((f) => f.count);
       const folders = [
         { key: 'all', label: 'All skills', short: 'All', count: total },
-        ...(flagged ? [{ key: 'problems', label: 'Problems', short: 'Problems', count: flagged }] : []),
-        ...(neverUsed ? [{ key: 'unused', label: 'Never used', short: 'Never used', count: neverUsed }] : []),
+        ...smart,
         ...(instructionGroup >= 0 ? [{
           key: instructionGroup,
           label: groups[instructionGroup].label,
@@ -504,22 +513,20 @@
       function filter() {
         const q = $('q').value.trim().toLowerCase();
         const counts = groups.map(() => 0);
-        let flaggedShown = 0;
-        let unusedShown = 0;
+        const smartShown = new Map(smart.map((f) => [f.key, 0]));
+        const current = smart.find((f) => f.key === folder);
         let skillsShown = 0;
         let shown = 0;
         for (const r of rows) {
           const match = r.text.includes(q);
-          const bad = r.skill.problems.length > 0;
           if (match) counts[r.gi]++;
-          if (match && bad) flaggedShown++;
-          if (match && unused(r.skill)) unusedShown++;
+          if (match && r.gi !== instructionGroup) for (const f of smart) if (f.test(r.skill)) smartShown.set(f.key, smartShown.get(f.key) + 1);
           if (match && r.gi !== instructionGroup) skillsShown++;
-          r.li.hidden = !(match && ((folder === 'all' && r.gi !== instructionGroup) || folder === r.gi || (folder === 'problems' && bad) || (folder === 'unused' && unused(r.skill))));
+          r.li.hidden = !(match && ((folder === 'all' && r.gi !== instructionGroup) || folder === r.gi || (current && r.gi !== instructionGroup && current.test(r.skill))));
           shown += !r.li.hidden;
         }
         for (const f of folders) {
-          const n = f.key === 'all' ? skillsShown : f.key === 'problems' ? flaggedShown : f.key === 'unused' ? unusedShown : counts[f.key];
+          const n = f.key === 'all' ? skillsShown : smartShown.get(f.key) ?? counts[f.key];
           for (const b of f.buttons) {
             b.querySelector('[data-count]').textContent = fmt(q ? n : f.count);
             b.toggleAttribute('data-selected', f.key === folder);
@@ -527,7 +534,7 @@
           }
         }
         const group = groups[folder];
-        const size = folder === 'all' ? total : folder === 'problems' ? flagged : folder === 'unused' ? neverUsed : group.skills.length;
+        const size = folder === 'all' ? total : current ? current.count : group.skills.length;
         const item = folder === instructionGroup ? 'instruction file' : 'skill';
         $('sort-control').hidden = folder === instructionGroup;
         const linked = group ? Object.entries(group.linkedFrom) : [];
