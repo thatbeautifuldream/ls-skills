@@ -271,13 +271,22 @@
       const groups = "__DATA__";
       const editors = "__EDITORS__";
       const historySince = "__HISTORY_SINCE__";
+      // File contents arrive gzipped after the rest of the page, so the list renders without parsing them.
+      let texts;
+      const loaded = new Promise((done) => addEventListener('DOMContentLoaded', done))
+        .then(() => {
+          const blob = $('texts');
+          blob.remove();
+          return fetch(`data:application/gzip;base64,${blob.textContent}`);
+        })
+        .then((r) => new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json())
+        .then((t) => (texts = t));
       const $ = (id) => document.getElementById(id);
       const fmt = (n) => n.toLocaleString();
       const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
       const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format;
-      const strip = (s) => s.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
       // ponytail: ~3.5 chars per token approximates Claude's tokenizer; swap in a real tokenizer if exact counts matter.
-      const tokens = (s) => Math.ceil(s.length / 3.5);
+      const tokens = (n) => Math.ceil(n / 3.5);
       const day = (iso) => new Date(iso).toLocaleDateString('en', { month: 'short', day: 'numeric' });
       const ago = (iso) => {
         const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
@@ -288,8 +297,8 @@
         ? `${plural(skill.usage.count, 'time')}, last ${ago(skill.usage.last)}`
         : historySince ? `Not used since ${day(historySince)}` : 'No session history';
       const approx = (s) => `≈${compact(tokens(s))} tokens`;
-      const badge = (text, title) => {
-        const t = tokens(text);
+      const badge = (n, title) => {
+        const t = tokens(n);
         const b = $('badge').content.firstElementChild.cloneNode(true);
         b.title = title;
         b.querySelector('[data-value]').textContent = compact(t);
@@ -300,8 +309,8 @@
       const listingText = (skill) => `${skill.description} ${skill.whenToUse}`.trim();
       const cost = (skill) => ({
         listing: skill.manual ? '' : `${skill.name}: ${listingText(skill).slice(0, LISTING_CAP)}`,
-        body: strip(skill.files[0].body),
-        all: strip(skill.files[0].body) + skill.files.slice(1).map((f) => f.body).join(''),
+        body: skill.files[0].size,
+        all: skill.files.reduce((n, f) => n + f.size, 0),
       });
       const instructionGroup = groups.findIndex((g) => g.kind === 'Instructions');
       const instructionKey = (skill) => `${skill.scope}/${skill.path}/${skill.name}`;
@@ -433,7 +442,7 @@
           a.querySelector('[data-tokens]').replaceWith(b);
           const c = cost(skill);
           const listing = a.querySelector('[data-listing-cost]');
-          listing.textContent = skill.manual ? 'None' : compact(tokens(c.listing));
+          listing.textContent = skill.manual ? 'None' : compact(tokens(c.listing.length));
           const body = a.querySelector('[data-body-cost]');
           if (instruction) {
             listing.parentElement.remove();
@@ -463,7 +472,7 @@
       };
       const sizes = new Map(rows.map(({ gi, skill }) => {
         const { listing, body } = cost(skill);
-        return [skill, { listing: gi === instructionGroup ? 0 : listing.length, body: body.length }];
+        return [skill, { listing: gi === instructionGroup ? 0 : listing.length, body }];
       }));
       function sort() {
         const by = $('sort').value;
@@ -598,7 +607,7 @@
         pickEditor();
         for (const b of $('view').querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', (b.dataset.view === 'raw') === raw);
         $('file-picker').hidden = skill.files.length < 2;
-        $('file').replaceChildren(...skill.files.map((f, i) => new Option(`${f.path} · ${approx(i ? f.body : strip(f.body))}`, f.path, false, f === doc)));
+        $('file').replaceChildren(...skill.files.map((f, i) => new Option(`${f.path} · ${approx(f.size)}`, f.path, false, f === doc)));
         const c = cost(skill);
         const ctx = $('doc-context');
         ctx.hidden = instruction;
@@ -606,7 +615,7 @@
         ctx.querySelector('[data-listing]').replaceChildren(
           ...(skill.manual
             ? ['None, manual only']
-            : [badge(c.listing, 'Approximate tokens in context every session'), cut ? `Description cut to ${fmt(LISTING_CAP)} characters` : 'Name and description']),
+            : [badge(c.listing.length, 'Approximate tokens in context every session'), cut ? `Description cut to ${fmt(LISTING_CAP)} characters` : 'Name and description']),
         );
         ctx.querySelector('[data-body]').replaceChildren(badge(c.body, 'Approximate tokens added when the skill is used'), 'SKILL.md');
         ctx.querySelector('[data-all-wrap]').hidden = skill.files.length < 2;
@@ -623,8 +632,13 @@
           }),
         );
         ctx.querySelector('[data-all]').replaceChildren(badge(c.all, 'Approximate tokens if every file is read'), plural(skill.files.length, 'file'));
+        if (!texts) {
+          $('content').replaceChildren();
+          return loaded.then(route);
+        }
         const link = { gi: +gi, skill, file: doc.path };
-        $('content').innerHTML = raw ? reader.raw(doc.body) : reader.render(doc.body, (url) => resolve(url, link));
+        const text = texts[doc.text];
+        $('content').innerHTML = raw ? reader.raw(text) : reader.render(text, (url) => resolve(url, link));
         // Highlighting is heavy; run it after the entrance animation so it can't drop frames.
         setTimeout(() => reader.highlight($('content')), 360);
         const heads = raw ? [] : [...$('content').querySelectorAll(':scope > :is(h1, h2, h3)[id]')];
@@ -844,5 +858,6 @@
       filter();
       route();
     </script>
+    <script type="text/plain" id="texts">__TEXTS__</script>
   </body>
 </html>

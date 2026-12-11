@@ -444,6 +444,24 @@ const pageGroups = instructions.length ? [...shown, {
   broken: [],
 }] : shown;
 
+const texts: string[] = [];
+const textIds = new Map<string, number>();
+const textId = (body: string) => {
+  if (!textIds.has(body)) textIds.set(body, texts.push(body) - 1);
+  return textIds.get(body);
+};
+const pageData = pageGroups.map((g) => ({
+  ...g,
+  skills: g.skills.map((s) => ({
+    ...s,
+    files: s.files.map((f, i) => ({
+      path: f.path,
+      size: (i ? f.body : f.body.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')).length,
+      text: textId(f.body),
+    })),
+  })),
+}));
+
 const css = fs
   .readFileSync(path.join(here, 'styles.css'), 'utf8')
   .replace(/url\(["']?fonts\/([^"')]+)["']?\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(here, 'fonts', f)).toString('base64')})`);
@@ -451,7 +469,8 @@ const html = fs
   .readFileSync(path.join(here, 'template.html'), 'utf8')
   .replace('/*__CSS__*/', () => css)
   .replace('/*__READER__*/', () => fs.readFileSync(path.join(here, 'reader.js'), 'utf8').replace(/<\/script/gi, '<\\/script'))
-  .replace('"__DATA__"', () => JSON.stringify(pageGroups).replace(/</g, '\\u003c'));
+  .replace('__TEXTS__', () => zlib.gzipSync(JSON.stringify(texts)).toString('base64'))
+  .replace('"__DATA__"', () => JSON.stringify(pageData).replace(/</g, '\\u003c'));
 
 const pathDirs = (process.env.PATH ?? '').split(path.delimiter).filter(Boolean);
 const exts = process.platform === 'win32' ? ['.cmd', '.exe'] : [''];
