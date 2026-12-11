@@ -71,6 +71,7 @@
                 <option value="name">By name</option>
                 <option value="listing">By listing cost</option>
                 <option value="body">By size</option>
+                <option value="used">By last used</option>
               </select>
               <svg viewBox="0 0 8 5" width="8" height="5" fill="none" aria-hidden="true" class="pointer-events-none col-start-2 row-start-1 place-self-center stroke-faint">
                 <path d="M.5.5 4 4 7.5.5" />
@@ -140,6 +141,10 @@
                 <div class="flex flex-col gap-1" data-all-wrap>
                   <dt class="font-medium">With every file</dt>
                   <dd data-all class="flex items-center gap-2 text-muted-foreground tabular-nums"></dd>
+                </div>
+                <div class="flex flex-col gap-1" data-usage-wrap>
+                  <dt class="font-medium">In Claude Code</dt>
+                  <dd data-usage class="text-muted-foreground"></dd>
                 </div>
               </dl>
               <section id="doc-agents" class="flex flex-col gap-2" hidden>
@@ -218,6 +223,10 @@
               <dt class="text-faint">When used</dt>
               <dd data-body-cost class="text-muted-foreground data-heavy:text-foreground"></dd>
             </div>
+            <div data-used-wrap class="flex gap-1.5" hidden>
+              <dt class="text-faint">Last used</dt>
+              <dd data-used class="text-muted-foreground"></dd>
+            </div>
           </dl>
         </a>
       </li>
@@ -261,6 +270,7 @@
     <script>
       const groups = "__DATA__";
       const editors = "__EDITORS__";
+      const historySince = "__HISTORY_SINCE__";
       const $ = (id) => document.getElementById(id);
       const fmt = (n) => n.toLocaleString();
       const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
@@ -268,6 +278,15 @@
       const strip = (s) => s.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
       // ponytail: ~3.5 chars per token approximates Claude's tokenizer; swap in a real tokenizer if exact counts matter.
       const tokens = (s) => Math.ceil(s.length / 3.5);
+      const day = (iso) => new Date(iso).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+      const ago = (iso) => {
+        const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
+        return days < 1 ? 'today' : days === 1 ? 'yesterday' : days < 30 ? `${days} days ago` : day(iso);
+      };
+      const unused = (skill) => skill.claude && !skill.usage;
+      const usageText = (skill) => skill.usage
+        ? `${plural(skill.usage.count, 'time')}, last ${ago(skill.usage.last)}`
+        : historySince ? `Not used since ${day(historySince)}` : 'No session history';
       const approx = (s) => `≈${compact(tokens(s))} tokens`;
       const badge = (text, title) => {
         const t = tokens(text);
@@ -325,11 +344,18 @@
       }
 
       let folder = 'all';
+      const unusedListing = groups.flatMap((g) => g.skills).filter((s) => unused(s) && !s.manual).reduce((n, s) => n + cost(s).listing.length, 0);
+      const unusedMeta = [
+        historySince ? `Claude Code history since ${day(historySince)}` : 'No Claude Code history found',
+        `${compact(unusedListing)} characters of listing`,
+      ].join(' · ');
 
       const flagged = groups.reduce((n, g) => n + g.skills.filter((s) => s.problems.length).length, 0);
+      const neverUsed = skillGroups.reduce((n, g) => n + g.skills.filter(unused).length, 0);
       const folders = [
         { key: 'all', label: 'All skills', short: 'All', count: total },
         ...(flagged ? [{ key: 'problems', label: 'Problems', short: 'Problems', count: flagged }] : []),
+        ...(neverUsed ? [{ key: 'unused', label: 'Never used', short: 'Never used', count: neverUsed }] : []),
         ...(instructionGroup >= 0 ? [{
           key: instructionGroup,
           label: groups[instructionGroup].label,
@@ -408,6 +434,11 @@
             status.hidden = false;
           }
           body.textContent = compact(tokens(c.body));
+          if (!instruction && skill.claude) {
+            const used = a.querySelector('[data-used]');
+            used.textContent = skill.usage ? ago(skill.usage.last) : 'Never';
+            used.parentElement.hidden = false;
+          }
           body.toggleAttribute('data-heavy', tokens(c.body) >= 5000);
           const desc = a.querySelector('[data-description]');
           if (skill.description) desc.textContent = skill.description;
@@ -431,11 +462,12 @@
         rows.sort((x, y) => {
           if (x.gi === instructionGroup) return y.gi === instructionGroup ? x.index - y.index : 1;
           if (y.gi === instructionGroup) return -1;
+          if (by === 'used') return (y.skill.usage?.last ?? '').localeCompare(x.skill.usage?.last ?? '') || byName(x, y);
           return by === 'name' ? byName(x, y) : sizes.get(y.skill)[by] - sizes.get(x.skill)[by] || byName(x, y);
         });
         $('list').append(...rows.map((r) => r.li));
       }
-      if (['listing', 'body'].includes(store('sort'))) $('sort').value = store('sort');
+      if (['listing', 'body', 'used'].includes(store('sort'))) $('sort').value = store('sort');
       sort();
       $('sort').addEventListener('change', () => {
         store('sort', $('sort').value);
@@ -473,6 +505,7 @@
         const q = $('q').value.trim().toLowerCase();
         const counts = groups.map(() => 0);
         let flaggedShown = 0;
+        let unusedShown = 0;
         let skillsShown = 0;
         let shown = 0;
         for (const r of rows) {
@@ -480,12 +513,13 @@
           const bad = r.skill.problems.length > 0;
           if (match) counts[r.gi]++;
           if (match && bad) flaggedShown++;
+          if (match && unused(r.skill)) unusedShown++;
           if (match && r.gi !== instructionGroup) skillsShown++;
-          r.li.hidden = !(match && ((folder === 'all' && r.gi !== instructionGroup) || folder === r.gi || (folder === 'problems' && bad)));
+          r.li.hidden = !(match && ((folder === 'all' && r.gi !== instructionGroup) || folder === r.gi || (folder === 'problems' && bad) || (folder === 'unused' && unused(r.skill))));
           shown += !r.li.hidden;
         }
         for (const f of folders) {
-          const n = f.key === 'all' ? skillsShown : f.key === 'problems' ? flaggedShown : counts[f.key];
+          const n = f.key === 'all' ? skillsShown : f.key === 'problems' ? flaggedShown : f.key === 'unused' ? unusedShown : counts[f.key];
           for (const b of f.buttons) {
             b.querySelector('[data-count]').textContent = fmt(q ? n : f.count);
             b.toggleAttribute('data-selected', f.key === folder);
@@ -493,7 +527,7 @@
           }
         }
         const group = groups[folder];
-        const size = folder === 'all' ? total : folder === 'problems' ? flagged : group.skills.length;
+        const size = folder === 'all' ? total : folder === 'problems' ? flagged : folder === 'unused' ? neverUsed : group.skills.length;
         const item = folder === instructionGroup ? 'instruction file' : 'skill';
         $('sort-control').hidden = folder === instructionGroup;
         const linked = group ? Object.entries(group.linkedFrom) : [];
@@ -501,6 +535,7 @@
         $('list-meta').textContent = [
           q ? `${fmt(shown)} of ${plural(size, item)}` : plural(size, item),
           ...(folder === instructionGroup && group.skills.some((s) => s.codex) ? ['Codex load order uses default settings'] : []),
+          ...(folder === 'unused' ? [unusedMeta] : []),
           ...linked.map(([dir, n]) => `${fmt(n)} linked from ${dir}`),
           ...(broken.length ? [`Broken ${broken.length === 1 ? 'link' : 'links'}, pointing at nothing: ${broken.join(', ')}`] : []),
         ].join(' · ');
@@ -568,6 +603,8 @@
         );
         ctx.querySelector('[data-body]').replaceChildren(badge(c.body, 'Approximate tokens added when the skill is used'), 'SKILL.md');
         ctx.querySelector('[data-all-wrap]').hidden = skill.files.length < 2;
+        ctx.querySelector('[data-usage-wrap]').hidden = !skill.claude;
+        ctx.querySelector('[data-usage]').textContent = usageText(skill);
         const probs = $('doc-problems');
         probs.hidden = !skill.problems.length;
         probs.querySelector('h3').textContent = plural(skill.problems.length, 'problem');

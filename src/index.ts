@@ -16,7 +16,8 @@ type Discovery = {
   path: string;
   shadowedCommands?: { name: string; path: string }[];
 };
-type Skill = DocumentEntry & { discoveries: Discovery[] };
+type Usage = { count: number; last: string };
+type Skill = DocumentEntry & { discoveries: Discovery[]; usage?: Usage };
 type CodexStatus =
   | { status: 'loaded'; order: number }
   | { status: 'truncated'; order: number; includedBytes: number }
@@ -287,6 +288,60 @@ for (const { skill, discovery, names } of projectCommands) {
     skill.problems.push(`Claude Code runs /${name} from your personal skill at ${tilde(winner)}, not this project copy at ${tilde(discovery.path)}.`);
 }
 
+let historySince = 0;
+// Claude Code logs each session as JSONL: Skill tool calls name the skill, typed slash commands appear as <command-name>.
+function claudeUsage(): Map<string, Usage> {
+  const out = new Map<string, Usage>();
+  const seenIds = new Set<string>();
+  const add = (name: string, id: string, at: string) => {
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
+    const u = out.get(name) ?? { count: 0, last: '' };
+    u.count++;
+    if (at > u.last) u.last = at;
+    out.set(name, u);
+  };
+  const dir = path.join(claudeHome, 'projects');
+  if (!fs.existsSync(dir)) return out;
+  for (const f of fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
+    if (!f.endsWith('.jsonl')) continue;
+    const { mtimeMs } = fs.statSync(path.join(dir, f));
+    if (!historySince || mtimeMs < historySince) historySince = mtimeMs;
+    const text = fs.readFileSync(path.join(dir, f), 'utf8');
+    if (!text.includes('"Skill"') && !text.includes('<command-name>')) continue;
+    for (const line of text.split('\n')) {
+      if (!line.includes('"Skill"') && !line.includes('<command-name>')) continue;
+      let e;
+      try {
+        e = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const content = e.message?.content;
+      if (e.type === 'assistant' && Array.isArray(content)) {
+        for (const b of content) if (b.type === 'tool_use' && b.name === 'Skill' && typeof b.input?.skill === 'string') add(b.input.skill, b.id, e.timestamp);
+      } else if (e.type === 'user' && typeof content === 'string') {
+        const m = content.match(/<command-name>\/?([^<\s]+)<\/command-name>/);
+        if (m) add(m[1], e.uuid, e.timestamp);
+      }
+    }
+  }
+  return out;
+}
+const claudeUses = claudeUsage();
+// ponytail: matched by name, so same-named copies Claude can see share one count.
+for (const { skill } of seen.values()) {
+  if (!skill.claude) continue;
+  const names = new Set([skill.name, ...skill.discoveries.filter((d) => d.agent === 'claude' && d.scope !== 'Plugins').map((d) => path.basename(path.dirname(d.path)))]);
+  for (const name of names) {
+    const u = claudeUses.get(name);
+    if (!u) continue;
+    skill.usage = skill.usage
+      ? { count: skill.usage.count + u.count, last: u.last > skill.usage.last ? u.last : skill.usage.last }
+      : { ...u };
+  }
+}
+
 const shown = groups.filter((g) => g.skills.length || g.broken.length);
 for (const g of shown) g.skills.sort((a, b) => a.name.localeCompare(b.name));
 
@@ -417,7 +472,9 @@ const editors = (
     url,
     icons: icons.map((i) => `data:image/svg+xml;base64,${fs.readFileSync(path.join(here, 'icons', `${i}.svg`)).toString('base64')}`),
   }));
-const page = html.replace('"__EDITORS__"', () => JSON.stringify(editors));
+const page = html
+  .replace('"__EDITORS__"', () => JSON.stringify(editors))
+  .replace('"__HISTORY_SINCE__"', () => JSON.stringify(historySince ? new Date(historySince).toISOString() : null));
 
 const out = path.join(os.tmpdir(), 'ls-skills.html');
 fs.writeFileSync(out, page);
