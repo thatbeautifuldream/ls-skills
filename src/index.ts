@@ -484,7 +484,7 @@ const page = html.replace('"__HISTORY_SINCE__"', () => JSON.stringify(historySin
 const out = path.join(os.tmpdir(), 'ls-skills.html');
 fs.writeFileSync(out, page.replace('"__EDITORS__"', () => JSON.stringify(editors)));
 console.log(out);
-if (!args['no-open']) execFile(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open', [out]);
+if (!args['no-open'] && !args.share) execFile(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open', [out]);
 
 if (args.share) {
   // ponytail: first external IPv4 wins, so a VPN interface can shadow Wi-Fi; add --host if that bites.
