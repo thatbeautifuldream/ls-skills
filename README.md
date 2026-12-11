@@ -16,13 +16,13 @@ https://github.com/user-attachments/assets/3b98643d-af6a-47f8-837c-e19534763560
 - Shows how much context each skill costs, and flags broken ones.
 - Reads your Claude Code session history to show how often and how recently each skill was used. The **Never used** folder lists skills Claude Code can see but hasn’t used, and how much of the listing budget they take. Codex usage isn’t tracked.
 - Reads each skill's markdown and opens it in your editor.
-- Runs offline. Nothing leaves your machine.
+- Runs offline. Nothing leaves your machine unless you send a bug report from the page.
 
 Want JSON instead? Run `npx ls-skills --json`. The inventory includes instruction paths, scopes, and Codex load status when applicable. Add `--no-open` to write the page without opening it, or see `--help` for the rest.
 
 To open the page on your phone or another computer, run `npx ls-skills --share`. It serves the page on your local network and prints a QR code in the terminal. Both devices need to be on the same network, and the link stops working when you press Ctrl+C.
 
-Needs Node.js 18.17 or later.
+Needs Node.js 18.17 or later. See what’s new in the [changelog](CHANGELOG.md).
 
 ## Development
 
