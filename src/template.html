@@ -487,7 +487,7 @@
         if (!document.body.hasAttribute('data-home') || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) return update();
         const tag = () => {
           for (const r of rows) {
-            const b = r.li.hidden ? null : r.a.getBoundingClientRect();
+            const b = r.li.hidden ? null : r.li.getBoundingClientRect();
             const on = b && b.bottom > 0 && b.top < innerHeight;
             r.a.style.viewTransitionName = on ? `card-${r.id}` : '';
             r.a.style.viewTransitionClass = on ? 'card' : '';

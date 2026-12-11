@@ -436,6 +436,14 @@
   }
 }
 
+/* Off-screen cards skip layout, so switching between the grid and the reader doesn't lay out all of them. The clip margin
+   keeps card focus rings visible. */
+#list > li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 160px;
+  overflow-clip-margin: 4px;
+}
+
 /* Re-sorting or filtering the grid only moves cards; the rest of the page updates in place instead of crossfading. */
 :root:active-view-transition-type(grid)::view-transition-old(root),
 :root:active-view-transition-type(grid)::view-transition-new(root) {
