@@ -1,6 +1,8 @@
 ---
 name: make-release
 description: Release a new version of ls-skills to npm by bumping the version, tagging, and pushing so the publish workflow runs. Use when asked to release, publish, ship, or bump the version of this package.
+metadata:
+  internal: true
 ---
 
 # Make release
