@@ -1,6 +1,6 @@
 # ls-skills
 
-See every AI agent skill on your machine in one local page.
+List, inspect, and audit every AI agent skill installed on your machine. ls-skills finds the Claude Code and Codex skills on your system and shows them in one offline page, with their context cost, how often you use them, and which ones are broken.
 
 ```sh
 npx ls-skills
@@ -21,6 +21,28 @@ https://github.com/user-attachments/assets/3b98643d-af6a-47f8-837c-e19534763560
 Want JSON instead? Run `npx ls-skills --json`. The inventory includes instruction paths, scopes, and Codex load status when applicable. Add `--no-open` to write the page without opening it, or see `--help` for the rest.
 
 To open the page on your phone or another computer, run `npx ls-skills --share`. It serves the page on your local network and prints a QR code in the terminal. Both devices need to be on the same network, and the link stops working when you press Ctrl+C.
+
+## Use it from your agent
+
+Install the ls-skills skill so Claude Code, Codex, and other agents run it when you ask what skills you have:
+
+```sh
+npx skills add thatbeautifuldream/ls-skills
+```
+
+Or ask your agent to run `npx ls-skills --json` directly.
+
+## FAQ
+
+**How do I list the skills installed for Claude Code?** Run `npx ls-skills`. It covers `~/.claude/skills`, project `.claude/skills`, and plugin skills.
+
+**How do I see Codex skills?** The same command covers `~/.codex/skills`, `~/.agents/skills`, and project `.agents/skills`.
+
+**How much context do my skills take?** The page shows the listing cost of each skill, the body cost when it loads, and the Claude Code listing budget.
+
+**Which skills do I never use?** The **Never used** folder lists skills Claude Code can see but hasn't used in your session history.
+
+**How is this different from `npx skills list`?** `skills` installs and updates skills. ls-skills reads what is already installed, from any source, and shows cost, usage, and problems.
 
 Needs Node.js 18.17 or later. See what’s new in the [changelog](CHANGELOG.md).
 

@@ -1,7 +1,8 @@
 {
   "name": "ls-skills",
   "version": "0.0.14",
-  "description": "List the global AI agent skills installed on your system",
+  "description": "List, inspect, and audit the AI agent skills installed on your machine for Claude Code and Codex: context cost, usage, and broken skills in one offline page",
+  "homepage": "https://github.com/thatbeautifuldream/ls-skills#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/thatbeautifuldream/ls-skills.git"
@@ -23,9 +24,19 @@
   },
   "keywords": [
     "skills",
+    "agent-skills",
     "claude",
+    "claude-code",
+    "claude-skills",
     "codex",
+    "agents-md",
+    "claude-md",
+    "skill-md",
     "agents",
+    "ai-agents",
+    "context",
+    "audit",
+    "viewer",
     "cli"
   ],
   "license": "MIT",
