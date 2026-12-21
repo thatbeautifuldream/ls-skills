@@ -13,12 +13,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-        with:
-          ref: traffic
+      - run: |
+          if git fetch --depth=1 origin traffic; then
+            git checkout -B traffic FETCH_HEAD
+          else
+            git checkout --orphan traffic
+            git rm -rfq .
+          fi
       - env:
           GH_TOKEN: ${{ secrets.TRAFFIC_TOKEN }}
         run: |
           for kind in views clones; do
+            [ -f "$kind.json" ] || echo '[]' > "$kind.json"
             gh api "repos/$GITHUB_REPOSITORY/traffic/$kind" --jq ".$kind" > new.json
             jq -s 'add | map({(.timestamp): .}) | add // {} | [.[]] | sort_by(.timestamp)' "$kind.json" new.json > merged.json
             mv merged.json "$kind.json"
@@ -31,4 +37,4 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           git commit -m "chore: archive traffic" || exit 0
-          git push
+          git push origin traffic
