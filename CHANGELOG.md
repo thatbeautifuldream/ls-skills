@@ -2,6 +2,12 @@
 
 All notable changes to ls-skills. Run the latest with `npx ls-skills@latest`.
 
+## [0.0.15](https://github.com/thatbeautifuldream/ls-skills/releases/tag/v0.0.15) · 2026-12-21
+
+### Added
+
+- An ls-skills agent skill. Install it with `npx skills add thatbeautifuldream/ls-skills`, and Claude Code, Codex, and other agents run ls-skills when you ask what skills you have, or which are broken, unused, or costly in context.
+
 ## [0.0.14](https://github.com/thatbeautifuldream/ls-skills/releases/tag/v0.0.14) · 2026-12-11
 
 ### Added
