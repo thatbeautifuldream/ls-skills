@@ -1,6 +1,6 @@
 {
   "name": "ls-skills",
-  "version": "0.0.14",
+  "version": "0.0.15",
   "description": "List, inspect, and audit the AI agent skills installed on your machine for Claude Code and Codex: context cost, usage, and broken skills in one offline page",
   "homepage": "https://github.com/thatbeautifuldream/ls-skills#readme",
   "repository": {
