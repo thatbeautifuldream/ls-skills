@@ -2,6 +2,13 @@
 
 All notable changes to ls-skills. Run the latest with `npx ls-skills@latest`.
 
+## [0.0.16](https://github.com/thatbeautifuldream/ls-skills/releases/tag/v0.0.16) · 2027-01-01
+
+### Added
+
+- `ls-skills --audit` opens an offline overview of skill visibility, broken links, shadowed Claude Code commands, and estimated listing cost. It distinguishes zero observed uses in retained Claude Code history from unavailable usage data.
+- `ls-skills --audit --json` returns a versioned report for agents and local integrations. It omits local paths, transcripts, and the contents of skills and instructions.
+
 ## [0.0.15](https://github.com/thatbeautifuldream/ls-skills/releases/tag/v0.0.15) · 2026-12-21
 
 ### Added
