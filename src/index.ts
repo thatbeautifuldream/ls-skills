@@ -10,11 +10,11 @@ import zlib from 'node:zlib';
 import { randomBytes } from 'node:crypto';
 import type { AddressInfo } from 'node:net';
 import { renderUnicodeCompact } from 'uqr';
+import { auditReport, listingCharacters, CHARS_PER_TOKEN, LISTING_CAP } from './audit.js';
+import type { Agent, Finding, SkillScope } from './audit.js';
 
 type File = { path: string; body: string };
 type DocumentEntry = { name: string; description: string; whenToUse: string; manual: boolean; claude: boolean; path: string; dirs: string[]; files: File[]; problems: string[] };
-type Agent = 'codex' | 'claude';
-type SkillScope = 'Personal' | 'Project' | 'Plugins';
 type Discovery = {
   agent: Agent;
   scope: SkillScope;
@@ -37,7 +37,8 @@ const usage = `Usage: ls-skills [options]
 List the AI agent skills installed on your system and open them in a local page.
 
 Options:
-  --json         Print the inventory as JSON instead of opening the page
+  --audit        Open the local audit view (with --json, print a sanitized audit report)
+  --json         Print JSON instead of opening the page
   --no-open      Write the page but don't open it
   --share        Serve the page on your network and print a QR code to open it on another device
   -v, --version  Print the version
@@ -47,6 +48,7 @@ try {
   args = parseArgs({
     options: {
       json: { type: 'boolean' },
+      audit: { type: 'boolean' },
       'no-open': { type: 'boolean' },
       share: { type: 'boolean' },
       version: { type: 'boolean', short: 'v' },
@@ -61,9 +63,20 @@ if (args.help) {
   console.log(usage);
   process.exit();
 }
+const cliVersion = () => JSON.parse(fs.readFileSync(path.join(here, '../package.json'), 'utf8')).version as string;
 if (args.version) {
-  console.log(JSON.parse(fs.readFileSync(path.join(here, '../package.json'), 'utf8')).version);
+  console.log(cliVersion());
   process.exit();
+}
+if (args.audit && args.share) {
+  console.error('ls-skills: --audit cannot be combined with --share');
+  process.exit(1);
+}
+if (args.audit) {
+  process.on('uncaughtException', (error) => {
+    console.error(`ls-skills: audit failed: ${error.message}`);
+    process.exit(1);
+  });
 }
 const home = os.homedir();
 const cwd = process.cwd();
@@ -82,10 +95,15 @@ function projectDirectories(start: string): string[] {
   return ancestors.reverse();
 }
 const tilde = (p: string) => p === home || p.startsWith(home + path.sep) ? '~' + p.slice(home.length) : p;
+let pluginMetadataWarnings = 0;
 const readJson = (f: string) => {
   try {
     return JSON.parse(fs.readFileSync(f, 'utf8'));
-  } catch {
+  } catch (error) {
+    if (args.audit && (error as NodeJS.ErrnoException).code !== 'ENOENT') {
+      pluginMetadataWarnings++;
+      console.error(`ls-skills: could not read ${path.basename(f)}; plugin discovery may be incomplete`);
+    }
     return undefined;
   }
 };
@@ -153,12 +171,11 @@ function markdown(dir: string): File[] {
     .map((f) => ({ path: f.split(path.sep).join('/'), body: fs.readFileSync(path.join(dir, f), 'utf8') }));
 }
 
-const LISTING_CAP = 1536;
 const REPORT_URL = 'https://ls-skills-internals.milind.app/report';
 const fmt = (n: number) => n.toLocaleString('en');
 
 // Relative links in a skill's markdown that point at files that are not there.
-function brokenLinks(dir: string, files: File[]): string[] {
+function brokenLinks(dir: string, files: File[]): Finding[] {
   return files.flatMap((f) => {
     const urls = [...f.body
         .replace(/^---\r?\n[\s\S]*?\r?\n---/, '')
@@ -178,21 +195,25 @@ function brokenLinks(dir: string, files: File[]): string[] {
     if (!missing.length) return [];
     const named = missing.slice(0, 3).map((u) => `“${u}”`).join(', ');
     const more = missing.length > 3 ? `, and ${missing.length - 3} more` : '';
-    return [`${f.path} links to ${missing.length === 1 ? 'a file that doesn’t' : 'files that don’t'} exist: ${named}${more}.`];
+    return [{
+      code: 'broken-relative-link',
+      message: `${f.path} links to ${missing.length === 1 ? 'a file that doesn’t' : 'files that don’t'} exist: ${named}${more}.`,
+    }];
   });
 }
 
-function problems(folder: string, text: string, fm: Record<string, string>, manual: boolean, dir: string, files: File[]): string[] {
-  const out: string[] = [];
+function problems(folder: string, text: string, fm: Record<string, string>, manual: boolean, dir: string, files: File[]): Finding[] {
+  const out: Finding[] = [];
+  const add = (code: Finding['code'], message: string) => out.push({ code, message });
   const listing = `${fm.description ?? ''} ${fm.when_to_use ?? ''}`.trim().length;
   const lines = text.split(/\r?\n/).length;
-  if (!/^---\r?\n/.test(text)) out.push('SKILL.md has no frontmatter. Start it with a --- block that sets name and description.');
-  if (fm.name && fm.name !== folder) out.push(`Its name, “${fm.name}”, doesn’t match its folder, “${folder}”. The Agent Skills format expects them to match.`);
-  if (!fm.description) out.push('It has no description, so the agent can’t tell when to use it. Add a description to the frontmatter.');
-  else if (fm.description.length < 40) out.push(`Its description is ${fm.description.length} characters, too short to choose by. Say what it does and when to use it.`);
+  if (!/^---\r?\n/.test(text)) add('missing-frontmatter', 'SKILL.md has no frontmatter. Start it with a --- block that sets name and description.');
+  if (fm.name && fm.name !== folder) add('name-folder-mismatch', `Its name, “${fm.name}”, doesn’t match its folder, “${folder}”. The Agent Skills format expects them to match.`);
+  if (!fm.description) add('missing-description', 'It has no description, so the agent can’t tell when to use it. Add a description to the frontmatter.');
+  else if (fm.description.length < 40) add('short-description', `Its description is ${fm.description.length} characters, too short to choose by. Say what it does and when to use it.`);
   if (!manual && listing > LISTING_CAP)
-    out.push(`Its description and when_to_use add up to ${fmt(listing)} characters. Claude Code cuts them at ${fmt(LISTING_CAP)}, so the rest is never seen.`);
-  if (lines > 500) out.push(`SKILL.md is ${fmt(lines)} lines. Keep it under 500 and move detail into files that load only when read.`);
+    add('listing-description-truncated', `Its description and when_to_use add up to ${fmt(listing)} characters. Claude Code cuts them at ${fmt(LISTING_CAP)}, so the rest is never seen.`);
+  if (lines > 500) add('long-skill-body', `SKILL.md is ${fmt(lines)} lines. Keep it under 500 and move detail into files that load only when read.`);
   return [...out, ...brokenLinks(dir, files)];
 }
 
@@ -214,15 +235,21 @@ for (const source of sources) {
   owners.set(real, g);
   groups.push(g);
 }
-const seen = new Map<string, { skill: Skill; declaredName?: string; userInvocable: boolean }>();
+const seen = new Map<string, { skill: Skill; findings: Finding[]; declaredName?: string; userInvocable: boolean }>();
+const brokenSkillLinks: { name: string; locations: Pick<Discovery, 'agent' | 'scope'>[] }[] = [];
 
 // Symlinked skills are listed once, under the scanned folder that holds the real files.
 for (const [realDir, group] of owners) {
   const roots = sourcesByRoot.get(realDir)!;
-  for (const n of fs.readdirSync(realDir).filter((n) => !n.startsWith('.'))) {
+  const entries = fs.readdirSync(realDir).filter((n) => !n.startsWith('.'));
+  if (args.audit) entries.sort();
+  for (const n of entries) {
     const entry = path.join(realDir, n);
     if (!fs.existsSync(entry)) {
-      if (fs.lstatSync(entry).isSymbolicLink()) group.broken.push(n);
+      if (fs.lstatSync(entry).isSymbolicLink()) {
+        group.broken.push(n);
+        brokenSkillLinks.push({ name: n, locations: roots.map(({ agent, kind }) => ({ agent, scope: kind })) });
+      }
       continue;
     }
     const f = path.join(entry, 'SKILL.md');
@@ -248,6 +275,7 @@ for (const [realDir, group] of owners) {
     const fm = frontmatter(text);
     const manual = /^(true|yes|on|1)$/i.test(fm['disable-model-invocation'] ?? '');
     const files = [{ path: 'SKILL.md', body: text }, ...markdown(real)];
+    const findings = problems(path.basename(real), text, fm, manual, real, files);
     const skill: Skill = {
       name: owner.prefix + (fm.name || n),
       description: fm.description ?? '',
@@ -258,17 +286,17 @@ for (const [realDir, group] of owners) {
       dirs,
       discoveries,
       files,
-      problems: problems(path.basename(real), text, fm, manual, real, files),
+      problems: findings.map(({ message }) => message),
     };
-    seen.set(real, { skill, declaredName: fm.name, userInvocable: !/^(false|no|off|0)$/i.test(fm['user-invocable'] ?? '') });
+    seen.set(real, { skill, findings, declaredName: fm.name, userInvocable: !/^(false|no|off|0)$/i.test(fm['user-invocable'] ?? '') });
     owner.skills.push(skill);
   }
 }
 
 // Claude's bare slash commands give personal skills precedence over project skills.
 const personalCommands = new Map<string, { skill: Skill; path: string }>();
-const projectCommands: { skill: Skill; discovery: Discovery; names: string[] }[] = [];
-for (const { skill, declaredName, userInvocable } of seen.values()) {
+const projectCommands: { skill: Skill; findings: Finding[]; discovery: Discovery; names: string[] }[] = [];
+for (const { skill, findings, declaredName, userInvocable } of seen.values()) {
   if (!userInvocable) continue;
   for (const discovery of skill.discoveries) {
     if (discovery.agent !== 'claude' || discovery.scope === 'Plugins') continue;
@@ -281,24 +309,28 @@ for (const { skill, declaredName, userInvocable } of seen.values()) {
         }
       }
     } else {
-      projectCommands.push({ skill, discovery, names });
+      projectCommands.push({ skill, findings, discovery, names });
     }
   }
 }
-for (const { skill, discovery, names } of projectCommands) {
+for (const { skill, findings, discovery, names } of projectCommands) {
   const shadowedCommands = names.flatMap((name) => {
     const personal = personalCommands.get(name);
     return personal && personal.skill !== skill ? [{ name, path: personal.path }] : [];
   });
   if (!shadowedCommands.length) continue;
   discovery.shadowedCommands = shadowedCommands;
-  for (const { name, path: winner } of shadowedCommands)
-    skill.problems.push(`Claude Code runs /${name} from your personal skill at ${tilde(winner)}, not this project copy at ${tilde(discovery.path)}.`);
+  for (const { name, path: winner } of shadowedCommands) {
+    const message = `Claude Code runs /${name} from your personal skill at ${tilde(winner)}, not this project copy at ${tilde(discovery.path)}.`;
+    findings.push({ code: 'shadowed-claude-command', message });
+    skill.problems.push(message);
+  }
 }
 
 let historySince = 0;
+let claudeLogFiles = 0;
 // Claude Code logs each session as JSONL: Skill tool calls name the skill, typed slash commands appear as <command-name>.
-function claudeUsage(): Map<string, Usage> {
+function claudeUsage(auditMode: boolean): Map<string, Usage> {
   const out = new Map<string, Usage>();
   const seenIds = new Set<string>();
   const add = (name: string, id: string, at: string) => {
@@ -311,11 +343,16 @@ function claudeUsage(): Map<string, Usage> {
   };
   const dir = path.join(claudeHome, 'projects');
   if (!fs.existsSync(dir)) return out;
-  for (const f of fs.readdirSync(dir, { recursive: true, encoding: 'utf8' })) {
-    if (!f.endsWith('.jsonl')) continue;
-    const { mtimeMs } = fs.statSync(path.join(dir, f));
+  const files = fs.readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.jsonl'));
+  if (auditMode) files.sort();
+  for (const f of files) {
+    const file = path.join(dir, f);
+    const stat = fs.statSync(file);
+    if (auditMode && !stat.isFile()) continue;
+    const { mtimeMs } = stat;
+    const text = fs.readFileSync(file, 'utf8');
+    claudeLogFiles++;
     if (!historySince || mtimeMs < historySince) historySince = mtimeMs;
-    const text = fs.readFileSync(path.join(dir, f), 'utf8');
     if (!text.includes('"Skill"') && !text.includes('<command-name>')) continue;
     for (const line of text.split('\n')) {
       if (!line.includes('"Skill"') && !line.includes('<command-name>')) continue;
@@ -336,7 +373,7 @@ function claudeUsage(): Map<string, Usage> {
   }
   return out;
 }
-const claudeUses = claudeUsage();
+const claudeUses = claudeUsage(!!args.audit);
 // ponytail: matched by name, so same-named copies Claude can see share one count.
 for (const { skill } of seen.values()) {
   if (!skill.claude) continue;
@@ -407,12 +444,24 @@ const claudeInstructions = readInstruction(claudeHome, 'CLAUDE.md', 'Global');
 if (claudeInstructions) instructions.push(claudeInstructions);
 
 const instructionLabel = 'Instructions';
+const audit = args.audit ? auditReport({
+  version: cliVersion(),
+  entries: seen.values(),
+  broken: brokenSkillLinks,
+  instructionFiles: instructions.length,
+  claudeLogFiles,
+  pluginMetadataWarnings,
+}) : null;
 
 if (args.json) {
   process.stdout.on('error', (e: NodeJS.ErrnoException) => {
     if (e.code !== 'EPIPE') throw e;
     process.exit();
   });
+  if (audit) {
+    await new Promise((done) => process.stdout.write(JSON.stringify(audit) + '\n', done));
+    process.exit();
+  }
   const skillInventory = shown.map(({ prefix, agent, ...g }) => ({
     ...g,
     skills: g.skills.map(({ files, ...s }) => ({ ...s, files: files.map((f) => f.path) })),
@@ -455,6 +504,7 @@ const pageData = pageGroups.map((g) => ({
   ...g,
   skills: g.skills.map((s) => ({
     ...s,
+    listingCharacters: listingCharacters(s),
     files: s.files.map((f, i) => ({
       path: f.path,
       size: (i ? f.body : f.body.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '')).length,
@@ -469,7 +519,10 @@ const css = fs
 const html = fs
   .readFileSync(path.join(here, 'template.html'), 'utf8')
   .replace('"__REPORT_URL__"', () => JSON.stringify(REPORT_URL))
-  .replace('"__VERSION__"', () => JSON.stringify(JSON.parse(fs.readFileSync(path.join(here, '../package.json'), 'utf8')).version))
+  .replace('"__VERSION__"', () => JSON.stringify(cliVersion()))
+  .replace('"__AUDIT__"', () => JSON.stringify(audit && { inventory: audit.inventory, coverage: audit.coverage, listingCost: audit.listingCost }))
+  .replace('"__LISTING_CAP__"', () => String(LISTING_CAP))
+  .replace('"__CHARS_PER_TOKEN__"', () => String(CHARS_PER_TOKEN))
   .replace('"__RUNTIME__"', () => JSON.stringify(`${process.platform} · node ${process.versions.node}`))
   .replace('/*__CSS__*/', () => css)
   .replace('/*__READER__*/', () => fs.readFileSync(path.join(here, 'reader.js'), 'utf8').replace(/<\/script/gi, '<\\/script'))
@@ -507,7 +560,18 @@ const page = html.replace('"__HISTORY_SINCE__"', () => JSON.stringify(historySin
 const out = path.join(os.tmpdir(), 'ls-skills.html');
 fs.writeFileSync(out, page.replace('"__EDITORS__"', () => JSON.stringify(editors)));
 console.log(out);
-if (!args['no-open'] && !args.share) execFile(process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open', [out]);
+if (!args['no-open'] && !args.share) {
+  const opener = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
+  if (audit) {
+    execFile(opener, [out], (error) => {
+      if (!error) return;
+      console.error(`ls-skills: could not open the audit page. Open ${out} in your browser.`);
+      process.exitCode = 1;
+    });
+  } else {
+    execFile(opener, [out]);
+  }
+}
 
 if (args.share) {
   // ponytail: first external IPv4 wins, so a VPN interface can shadow Wi-Fi; add --host if that bites.

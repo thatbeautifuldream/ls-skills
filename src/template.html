@@ -78,6 +78,18 @@
         </aside>
 
         <div class="@container relative min-h-0 w-full overflow-y-auto md:w-80 md:shrink-0 md:border-r md:border-rule 2xl:w-96 in-data-home:w-auto! in-data-home:flex-1 in-data-home:border-r-0">
+          <details id="audit-overview" class="border-b border-rule px-4 py-3 not-in-data-home:hidden @2xl:px-6" open hidden>
+            <summary class="w-fit rounded-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Audit overview</summary>
+            <div class="mt-2 flex max-w-prose flex-col gap-2 text-muted-foreground">
+              <p id="audit-inventory"></p>
+              <p id="audit-listing"></p>
+              <p id="audit-usage"></p>
+              <details>
+                <summary class="w-fit rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">Scan coverage</summary>
+                <ul id="audit-coverage" class="mt-2 list-disc space-y-1 pl-5"></ul>
+              </details>
+            </div>
+          </details>
           <div data-budget-host class="border-b border-rule px-4 py-3 xl:hidden"></div>
           <div class="flex items-start justify-between gap-3 px-4 pt-3 pb-1 in-data-home:pt-4 in-data-home:pb-0 @2xl:in-data-home:px-6">
             <p id="list-meta" class="min-w-0 text-faint tabular-nums"></p>
@@ -333,6 +345,7 @@
     <script>/*__READER__*/</script>
     <script>
       const groups = "__DATA__";
+      const audit = "__AUDIT__";
       const editors = "__EDITORS__";
       const historySince = "__HISTORY_SINCE__";
       const REPORT_URL = "__REPORT_URL__";
@@ -353,16 +366,28 @@
       const plural = (n, word) => `${fmt(n)} ${word}${n === 1 ? '' : 's'}`;
       const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format;
       // ponytail: ~3.5 chars per token approximates Claude's tokenizer; swap in a real tokenizer if exact counts matter.
-      const tokens = (n) => Math.ceil(n / 3.5);
+      const tokens = (n) => Math.ceil(n / "__CHARS_PER_TOKEN__");
       const day = (iso) => new Date(iso).toLocaleDateString('en', { month: 'short', day: 'numeric' });
       const ago = (iso) => {
         const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
         return days < 1 ? 'today' : days === 1 ? 'yesterday' : days < 30 ? `${days} days ago` : day(iso);
       };
-      const unused = (skill) => skill.claude && !skill.usage;
-      const usageText = (skill) => skill.usage
-        ? `${plural(skill.usage.count, 'time')}, last ${ago(skill.usage.last)}`
-        : historySince ? `Not used since ${day(historySince)}` : 'No session history';
+      const hasClaudeHistory = audit?.coverage.usage.claude.status === 'retained-history';
+      const unused = (skill) => skill.claude && !skill.usage && (!audit || hasClaudeHistory);
+      const observedUses = (skill) => skill.usage
+        ? plural(skill.usage.count, 'observed use')
+        : '0 observed uses';
+      const usageText = (skill) => {
+        if (audit) {
+          if (!skill.claude) return 'Unavailable for Codex';
+          if (!hasClaudeHistory) return 'Unavailable · No retained Claude Code logs';
+          const last = skill.usage?.last;
+          return last ? `${observedUses(skill)}, last ${ago(last)}` : `${observedUses(skill)} in retained Claude Code history`;
+        }
+        return skill.usage
+          ? `${plural(skill.usage.count, 'time')}, last ${ago(skill.usage.last)}`
+          : historySince ? `Not used since ${day(historySince)}` : 'No session history';
+      };
       const approx = (s) => `≈${compact(tokens(s))} tokens`;
       const badge = (n, title) => {
         const t = tokens(n);
@@ -372,10 +397,9 @@
         b.toggleAttribute('data-heavy', t >= 5000);
         return b;
       };
-      const LISTING_CAP = 1536;
+      const LISTING_CAP = "__LISTING_CAP__";
       const listingText = (skill) => `${skill.description} ${skill.whenToUse}`.trim();
       const cost = (skill) => ({
-        listing: skill.manual ? '' : `${skill.name}: ${listingText(skill).slice(0, LISTING_CAP)}`,
         body: skill.files[0].size,
         all: skill.files.reduce((n, f) => n + f.size, 0),
       });
@@ -420,9 +444,9 @@
       }
 
       let folder = 'all';
-      const unusedListing = groups.flatMap((g) => g.skills).filter((s) => unused(s) && !s.manual).reduce((n, s) => n + cost(s).listing.length, 0);
+      const unusedListing = groups.flatMap((g) => g.skills).filter((s) => unused(s) && !s.manual).reduce((n, s) => n + s.listingCharacters, 0);
       const unusedMeta = [
-        historySince ? `Claude Code history since ${day(historySince)}` : 'No Claude Code history found',
+        audit ? 'Retained Claude Code history' : historySince ? `Claude Code history since ${day(historySince)}` : 'No Claude Code history found',
         `${compact(unusedListing)} characters of listing`,
       ].join(' · ');
 
@@ -432,12 +456,17 @@
       };
       const smart = [
         { key: 'problems', label: 'Problems', test: (s) => s.problems.length > 0 },
-        { key: 'unused', label: 'Never used', test: unused },
+        { key: 'unused', label: audit ? 'No observed use' : 'Never used', test: unused },
         { key: 'claude-only', label: 'Claude Code only', test: onlyAgent('claude') },
         { key: 'codex-only', label: 'Codex only', test: onlyAgent('codex') },
       ]
-        .map((f) => ({ ...f, short: f.label, count: skillGroups.reduce((n, g) => n + g.skills.filter(f.test).length, 0) }))
-        .filter((f) => f.count);
+        .map((f) => ({
+          ...f,
+          short: f.label,
+          count: skillGroups.reduce((n, g) => n + g.skills.filter(f.test).length, 0),
+          brokenCount: f.key === 'problems' ? audit?.inventory.brokenSkillLinks ?? 0 : 0,
+        }))
+        .filter((f) => f.count || f.brokenCount);
       const folders = [
         { key: 'all', label: 'All skills', short: 'All', count: total },
         ...smart,
@@ -509,7 +538,9 @@
           a.querySelector('[data-tokens]').replaceWith(b);
           const c = cost(skill);
           const listing = a.querySelector('[data-listing-cost]');
-          listing.textContent = skill.manual ? 'None' : compact(tokens(c.listing.length));
+          if (audit) listing.previousElementSibling.textContent = 'Listing estimate';
+          listing.textContent = audit && !skill.claude ? 'Unavailable'
+            : skill.manual ? 'None' : `${audit ? '≈' : ''}${compact(tokens(skill.listingCharacters))}`;
           const body = a.querySelector('[data-body-cost]');
           if (instruction) {
             listing.parentElement.remove();
@@ -519,9 +550,12 @@
             status.hidden = false;
           }
           body.textContent = compact(tokens(c.body));
-          if (!instruction && skill.claude) {
+          if (!instruction && (skill.claude || audit)) {
             const used = a.querySelector('[data-used]');
-            used.textContent = skill.usage ? ago(skill.usage.last) : 'Never';
+            if (audit) used.previousElementSibling.textContent = 'Observed usage';
+            used.textContent = audit
+              ? skill.claude && hasClaudeHistory ? observedUses(skill) : 'Unavailable'
+              : skill.usage ? ago(skill.usage.last) : 'Never';
             used.parentElement.hidden = false;
           }
           body.toggleAttribute('data-heavy', tokens(c.body) >= 5000);
@@ -538,8 +572,8 @@
         } catch {}
       };
       const sizes = new Map(rows.map(({ gi, skill }) => {
-        const { listing, body } = cost(skill);
-        return [skill, { listing: gi === instructionGroup ? 0 : listing.length, body }];
+        const { body } = cost(skill);
+        return [skill, { listing: gi === instructionGroup ? 0 : skill.listingCharacters, body }];
       }));
       function sort() {
         const by = $('sort').value;
@@ -604,7 +638,7 @@
         for (const f of folders) {
           const n = f.key === 'all' ? skillsShown : smartShown.get(f.key) ?? counts[f.key];
           for (const b of f.buttons) {
-            b.querySelector('[data-count]').textContent = fmt(q ? n : f.count);
+            b.querySelector('[data-count]').textContent = fmt((q ? n : f.count) + (f.brokenCount ?? 0));
             b.toggleAttribute('data-selected', f.key === folder);
             b.setAttribute('aria-pressed', f.key === folder);
           }
@@ -646,7 +680,8 @@
         document.body.toggleAttribute('data-home', !skill);
         $('placeholder').hidden = !!skill;
         $('doc').hidden = !skill;
-        document.title = skill ? `${skill.name} · Skills` : 'Skills';
+        const title = audit ? 'Skills audit' : 'Skills';
+        document.title = skill ? `${skill.name} · ${title}` : title;
         if (!skill) return;
 
         $('doc-name').textContent = skill.name;
@@ -679,15 +714,20 @@
         const ctx = $('doc-context');
         ctx.hidden = instruction;
         const cut = listingText(skill).length > LISTING_CAP;
-        ctx.querySelector('[data-listing]').replaceChildren(
-          ...(skill.manual
-            ? ['None, manual only']
-            : [badge(c.listing.length, 'Approximate tokens in context every session'), cut ? `Description cut to ${fmt(LISTING_CAP)} characters` : 'Name and description']),
+        const listing = ctx.querySelector('[data-listing]');
+        if (audit) listing.previousElementSibling.textContent = 'Claude Code listing estimate';
+        listing.replaceChildren(
+          ...(audit && !skill.claude ? ['Unavailable for Codex']
+            : skill.manual ? ['None, manual only']
+            : [badge(skill.listingCharacters, audit ? 'Estimated Claude Code listing tokens' : 'Approximate tokens in context every session'),
+              cut ? `Description cut to ${fmt(LISTING_CAP)} characters` : 'Name and description']),
         );
         ctx.querySelector('[data-body]').replaceChildren(badge(c.body, 'Approximate tokens added when the skill is used'), 'SKILL.md');
         ctx.querySelector('[data-all-wrap]').hidden = skill.files.length < 2;
-        ctx.querySelector('[data-usage-wrap]').hidden = !skill.claude;
-        ctx.querySelector('[data-usage]').textContent = usageText(skill);
+        ctx.querySelector('[data-usage-wrap]').hidden = !audit && !skill.claude;
+        const usage = ctx.querySelector('[data-usage]');
+        if (audit) usage.previousElementSibling.textContent = 'Observed usage';
+        usage.textContent = usageText(skill);
         const probs = $('doc-problems');
         probs.hidden = !skill.problems.length;
         probs.querySelector('h3').textContent = plural(skill.problems.length, 'problem');
@@ -974,6 +1014,32 @@
         $('editor-menu').style.right = `${document.documentElement.clientWidth - r.right}px`;
       });
 
+      if (audit) {
+        const { inventory, coverage, listingCost } = audit;
+        const { visibleByAgent } = inventory;
+        const { claude: history } = coverage.usage;
+        $('audit-inventory').textContent = [
+          plural(inventory.skills, 'skill'),
+          plural(inventory.instructionFiles, 'instruction file'),
+          `${fmt(visibleByAgent.claude)} visible to Claude Code, ${fmt(visibleByAgent.codex)} to Codex, ${fmt(visibleByAgent.both)} to both`,
+          `${plural(inventory.withFindings, 'skill')} with findings`,
+          plural(inventory.brokenSkillLinks, 'broken skill link'),
+        ].join(' · ');
+        $('audit-listing').textContent = `Estimated Claude Code listing cost: ≈${fmt(listingCost.claude.tokens)} tokens. Codex listing cost is unavailable.`;
+        $('audit-usage').textContent = (hasClaudeHistory
+          ? `${plural(history.skillsWithZeroObservedUses, 'Claude Code skill')} with zero observed uses across ${plural(history.logFiles, 'retained log file')}.`
+          : 'No retained Claude Code logs found. Claude Code usage is unavailable.') + ' Codex usage is unavailable.';
+        const limitations = coverage.pluginMetadataWarnings
+          ? ['Some Claude Code plugin metadata could not be read. Plugin discovery may be incomplete.', ...coverage.limitations]
+          : coverage.limitations;
+        for (const limitation of limitations) {
+          const item = document.createElement('li');
+          item.textContent = limitation;
+          $('audit-coverage').append(item);
+        }
+        $('audit-overview').hidden = false;
+      }
+
       $('summary').replaceChildren(
         ...[[total, 'skill'], [files, 'file'], [groups.length, 'source']].map(([n, word]) => {
           const d = document.createElement('div');
@@ -986,7 +1052,7 @@
       // Claude Code lists personal, project, and plugin skills; the listing budget is 1% of the context window, in characters.
       const claude = groups.flatMap((g) => g.skills).filter((s) => s.claude);
       const listed = claude.filter((s) => !s.manual);
-      const used = listed.reduce((n, s) => n + cost(s).listing.length, 0);
+      const used = listed.reduce((n, s) => n + s.listingCharacters, 0);
       const budgets = [...document.querySelectorAll('[data-budget-host]')].map((host) => {
         if (!claude.length) return host.remove();
         const b = $('budget').content.firstElementChild.cloneNode(true);

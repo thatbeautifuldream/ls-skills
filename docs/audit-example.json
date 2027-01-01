@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "cliVersion": "0.0.16",
+  "inventory": {
+    "skills": 3,
+    "instructionFiles": 1,
+    "withFindings": 1,
+    "brokenSkillLinks": 1,
+    "visibleByAgent": {
+      "claude": 2,
+      "codex": 1,
+      "both": 0
+    }
+  },
+  "coverage": {
+    "pluginMetadataWarnings": 0,
+    "usage": {
+      "claude": {
+        "status": "retained-history",
+        "logFiles": 1,
+        "skillsWithZeroObservedUses": 2
+      },
+      "codex": {
+        "status": "unavailable"
+      }
+    },
+    "limitations": [
+      "Visibility is based on scanned files. Live agent permissions, settings, and session state can change availability.",
+      "Claude Code discovery covers personal skills, project skills, and user-scope plugins. Other plugin scopes are outside the scan.",
+      "Codex discovery covers personal skills in .agents and the Codex home, and project skills in .agents. OpenAI plugin registries and ChatGPT Desktop-specific sources are outside the scan.",
+      "Project discovery checks the current directory through the nearest Git root, or just the current directory outside Git.",
+      "Instruction counts cover global CLAUDE.md and global and project AGENTS.md and AGENTS.override.md. Codex load previews use defaults.",
+      "Claude Code usage counts recognized Skill tool calls and slash commands in retained JSONL logs across projects. Matching is by name, so copies can share observations.",
+      "Listing cost uses Claude Code metadata from discovered skills before any session budget or precedence is applied. Codex listing cost is unavailable."
+    ]
+  },
+  "listingCost": {
+    "claude": {
+      "status": "estimate",
+      "characters": 122,
+      "tokens": 35,
+      "descriptionCharacterCap": 1536,
+      "charactersPerToken": 3.5
+    },
+    "codex": {
+      "status": "unavailable"
+    }
+  },
+  "skills": [
+    {
+      "name": "format",
+      "visibility": [
+        {
+          "agent": "codex",
+          "scope": "Project"
+        }
+      ],
+      "claudeListingEstimate": null,
+      "claudeObservedUses": null,
+      "findings": []
+    },
+    {
+      "name": "review",
+      "visibility": [
+        {
+          "agent": "claude",
+          "scope": "Personal"
+        }
+      ],
+      "claudeListingEstimate": {
+        "characters": 61,
+        "tokens": 18
+      },
+      "claudeObservedUses": 0,
+      "findings": []
+    },
+    {
+      "name": "review",
+      "visibility": [
+        {
+          "agent": "claude",
+          "scope": "Project"
+        }
+      ],
+      "claudeListingEstimate": {
+        "characters": 61,
+        "tokens": 18
+      },
+      "claudeObservedUses": 0,
+      "findings": [
+        "shadowed-claude-command"
+      ]
+    }
+  ],
+  "brokenSkillLinks": [
+    {
+      "name": "retired",
+      "visibility": [
+        {
+          "agent": "claude",
+          "scope": "Project"
+        }
+      ]
+    }
+  ]
+}

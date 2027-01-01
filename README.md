@@ -20,6 +20,8 @@ https://github.com/user-attachments/assets/3b98643d-af6a-47f8-837c-e19534763560
 
 Want JSON instead? Run `npx ls-skills --json`. The inventory includes instruction paths, scopes, and Codex load status when applicable. Add `--no-open` to write the page without opening it, or see `--help` for the rest.
 
+Run `npx ls-skills --audit` to see an audit overview in the offline viewer. It shows which skills each agent can discover, existing findings, estimated Claude Code listing cost, and what retained usage history is available. For a compact report to give to an agent, use `npx ls-skills --audit --json`. See the [audit CLI contract](docs/AUDIT.md) for the report format and scanner coverage.
+
 To open the page on your phone or another computer, run `npx ls-skills --share`. It serves the page on your local network and prints a QR code in the terminal. Both devices need to be on the same network, and the link stops working when you press Ctrl+C.
 
 ## Use it from your agent
@@ -30,7 +32,7 @@ Install the ls-skills skill so Claude Code, Codex, and other agents run it when 
 npx skills add thatbeautifuldream/ls-skills
 ```
 
-Or ask your agent to run `npx ls-skills --json` directly.
+Or ask your agent to run `npx ls-skills --audit --json` directly for an audit summary.
 
 ## FAQ
 
